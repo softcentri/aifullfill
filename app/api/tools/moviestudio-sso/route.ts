@@ -1,0 +1,70 @@
+import crypto from "crypto";
+import { NextResponse } from "next/server";
+import { createClient } from "@/utils/supabase/server";
+
+export async function GET(request: Request) {
+  const origin = new URL(request.url).origin;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.redirect(`${origin}/login?redirect=/api/tools/moviestudio-sso`);
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role, full_name, email")
+    .eq("user_id", user.id)
+    .single();
+
+  const isAdmin = profile?.role === "admin";
+  let tier = "standard";
+  let expiresAt = "2099-12-31T23:59:59Z";
+
+  if (!isAdmin) {
+    const { data: sub } = await supabase
+      .from("user_subscriptions")
+      .select("tier, status, current_period_end")
+      .eq("user_id", user.id)
+      .eq("status", "active")
+      .gt("current_period_end", new Date().toISOString())
+      .order("current_period_end", { ascending: false })
+      .limit(1)
+      .single();
+
+    if (!sub) {
+      return NextResponse.redirect(`${origin}/pricing?reason=moviestudio_expired`);
+    }
+    tier = sub.tier || "standard";
+    expiresAt = sub.current_period_end;
+  }
+
+  const ssoSecret = process.env.MOVIESTUDIO_SSO_SECRET;
+  if (!ssoSecret) {
+    return NextResponse.json(
+      { error: "MOVIESTUDIO_SSO_SECRET is not configured on Vercel." },
+      { status: 500 }
+    );
+  }
+
+  const payload = Buffer.from(
+    JSON.stringify({
+      uid: user.id,
+      email: profile?.email || user.email || "",
+      name: profile?.full_name || user.email?.split("@")[0] || "Member",
+      role: isAdmin ? "admin" : "user",
+      tier,
+      expires_at: expiresAt,
+      iat: Date.now(),
+      exp: Date.now() + 5 * 60 * 1000,
+    })
+  ).toString("base64url");
+
+  const sig = crypto.createHmac("sha256", ssoSecret).update(payload).digest("base64url");
+  const token = `${payload}.${sig}`;
+  const studioUrl = (process.env.NEXT_PUBLIC_MOVIESTUDIO_URL || "https://studio.aifullfill.com").replace(/\/+$/, "");
+
+  return NextResponse.redirect(`${studioUrl}/api/auth/sso?token=${encodeURIComponent(token)}`);
+}

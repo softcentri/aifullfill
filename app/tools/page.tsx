@@ -121,6 +121,15 @@ const DESKTOP_TOOLS: DesktopTool[] = [
 
 const WEB_APPS: WebAppItem[] = [
   {
+    id: "wa-moviestudio",
+    name: "MovieStudio Cloud (AI Short-Film Studio)",
+    category: "AI Video Studio",
+    description: "สตูดิโอสร้างหนังสั้น AI ครบวงจร (เขียนบท, แตก Shot, เจนภาพ/วิดีโอผ่าน Colab ของคุณ + Local Client รวมไฟล์)",
+    url: "/api/tools/moviestudio-sso",
+    badge: "APP",
+    requiredTier: "standard",
+  },
+  {
     id: "wa-1",
     name: "Shopee Keyword & Price Tracker",
     category: "E-Commerce",
@@ -513,7 +522,13 @@ export default function ToolsPage() {
 
                   <div className="pt-5 mt-2 border-t border-slate-800">
                     <button
-                      onClick={() => alert(`กำลังเปิดเข้าสู่ระบบ ${app.name} ผ่าน SSO...`)}
+                      onClick={() => {
+                        if (app.url && app.url !== "#") {
+                          window.location.href = app.url;
+                        } else {
+                          alert(`กำลังเปิดเข้าสู่ระบบ ${app.name} ผ่าน SSO...`);
+                        }
+                      }}
                       className="w-full py-2 rounded-xl text-xs font-bold text-indigo-300 bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 transition-colors flex items-center justify-center gap-1.5"
                     >
                       <span>เปิดใช้งาน</span>

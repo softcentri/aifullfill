@@ -21,7 +21,7 @@ import {
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextUrl = searchParams.get("next") || "/dashboard";
+  const nextUrl = searchParams.get("next") || searchParams.get("redirect") || "/dashboard";
 
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
@@ -66,6 +66,10 @@ function LoginForm() {
 
       if (data.session) {
         setSuccessMessage("เข้าสู่ระบบสำเร็จ! กำลังนำทาง...");
+        if (nextUrl.startsWith("/api/")) {
+          window.location.href = nextUrl;
+          return;
+        }
         router.push(nextUrl);
         router.refresh();
       } else {
