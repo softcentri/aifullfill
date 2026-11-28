@@ -132,8 +132,13 @@ export async function PATCH(request: Request) {
     if (Array.isArray(updates.download_links)) {
       updates.download_links = updates.download_links.filter((l: any) => l && (l.url || l.label));
       const firstValidUrl = updates.download_links.find((l: any) => l.url && l.url !== "#")?.url;
-      if (firstValidUrl && (!updates.download_url || updates.download_url === "#")) {
+      if (firstValidUrl) {
         updates.download_url = firstValidUrl;
+      }
+      if (updates.download_links.length > 0) {
+        updates.os = Array.from(new Set(updates.download_links.map((l: any) => l.os))).join(" / ");
+        updates.min_version = updates.download_links[0]?.version || updates.min_version || "v1.0.0";
+        updates.file_size = updates.download_links[0]?.file_size || updates.file_size || "-";
       }
     }
 

@@ -234,18 +234,24 @@ export default function AdminLicensesPage() {
       i === idx ? { ...item, [field]: value } : item
     );
     const firstValidUrl = nextLinks.find((l) => l.url && l.url.trim() !== "")?.url;
+    const uniqueOs = Array.from(new Set(nextLinks.map((l) => l.os))).join(" / ");
     setAppForm({
       ...appForm,
       download_links: nextLinks,
       download_url: firstValidUrl || appForm.download_url,
+      os: uniqueOs || appForm.os,
+      min_version: nextLinks[0]?.version || appForm.min_version,
+      file_size: nextLinks[0]?.file_size || appForm.file_size,
     });
   };
 
   const handleRemoveDownloadLink = (idx: number) => {
     const nextLinks = appForm.download_links.filter((_, i) => i !== idx);
+    const uniqueOs = Array.from(new Set(nextLinks.map((l) => l.os))).join(" / ");
     setAppForm({
       ...appForm,
       download_links: nextLinks,
+      os: uniqueOs || "Windows / Mac",
     });
   };
 
@@ -1040,16 +1046,16 @@ export default function AdminLicensesPage() {
                       {appForm.download_links.map((dl, idx) => (
                         <div
                           key={idx}
-                          className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2"
+                          className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2.5"
                         >
                           <div className="grid grid-cols-12 gap-2 items-center">
-                            <div className="col-span-4 sm:col-span-3">
+                            <div className="col-span-4">
                               <select
                                 value={dl.os}
                                 onChange={(e) =>
                                   handleUpdateDownloadLink(idx, "os", e.target.value)
                                 }
-                                className="w-full py-1.5 px-2 bg-slate-950 border border-slate-800 rounded-lg text-white text-[11px] font-bold"
+                                className="w-full py-1.5 px-2.5 bg-slate-950 border border-slate-800 rounded-lg text-white text-[11px] font-bold"
                               >
                                 <option value="Windows">🪟 Windows</option>
                                 <option value="macOS">🍎 macOS</option>
@@ -1058,39 +1064,15 @@ export default function AdminLicensesPage() {
                               </select>
                             </div>
 
-                            <div className="col-span-7 sm:col-span-5">
+                            <div className="col-span-7">
                               <input
                                 type="text"
                                 value={dl.label}
                                 onChange={(e) =>
                                   handleUpdateDownloadLink(idx, "label", e.target.value)
                                 }
-                                placeholder="ชื่อปุ่ม เช่น Windows 64-bit (.zip)"
+                                placeholder="ชื่อปุ่ม เช่น Windows 64-bit (Portable .zip)"
                                 className="w-full py-1.5 px-2.5 bg-slate-950 border border-slate-800 rounded-lg text-white text-[11px]"
-                              />
-                            </div>
-
-                            <div className="hidden sm:block sm:col-span-2">
-                              <input
-                                type="text"
-                                value={dl.version}
-                                onChange={(e) =>
-                                  handleUpdateDownloadLink(idx, "version", e.target.value)
-                                }
-                                placeholder="v1.0.0"
-                                className="w-full py-1.5 px-2 bg-slate-950 border border-slate-800 rounded-lg text-white font-mono text-[11px]"
-                              />
-                            </div>
-
-                            <div className="hidden sm:block sm:col-span-1">
-                              <input
-                                type="text"
-                                value={dl.file_size}
-                                onChange={(e) =>
-                                  handleUpdateDownloadLink(idx, "file_size", e.target.value)
-                                }
-                                placeholder="85MB"
-                                className="w-full py-1.5 px-1.5 bg-slate-950 border border-slate-800 rounded-lg text-white text-[10px]"
                               />
                             </div>
 
@@ -1106,16 +1088,42 @@ export default function AdminLicensesPage() {
                             </div>
                           </div>
 
-                          <div>
-                            <input
-                              type="text"
-                              value={dl.url}
-                              onChange={(e) =>
-                                handleUpdateDownloadLink(idx, "url", e.target.value)
-                              }
-                              placeholder="วางลิงก์ Bunny.net CDN เช่น https://aifullfill.b-cdn.net/MovieStudio_Win_v1.0.0.zip"
-                              className="w-full py-1.5 px-2.5 bg-slate-950 border border-slate-800 rounded-lg text-brand-emerald font-mono text-[11px] focus:outline-none focus:border-brand-emerald"
-                            />
+                          <div className="grid grid-cols-12 gap-2 items-center">
+                            <div className="col-span-3">
+                              <input
+                                type="text"
+                                value={dl.version}
+                                onChange={(e) =>
+                                  handleUpdateDownloadLink(idx, "version", e.target.value)
+                                }
+                                placeholder="เวอร์ชัน (v1.0.0)"
+                                className="w-full py-1.5 px-2.5 bg-slate-950 border border-slate-800 rounded-lg text-white font-mono text-[11px]"
+                              />
+                            </div>
+
+                            <div className="col-span-3">
+                              <input
+                                type="text"
+                                value={dl.file_size}
+                                onChange={(e) =>
+                                  handleUpdateDownloadLink(idx, "file_size", e.target.value)
+                                }
+                                placeholder="ขนาดไฟล์ (85 MB)"
+                                className="w-full py-1.5 px-2.5 bg-slate-950 border border-slate-800 rounded-lg text-white text-[11px]"
+                              />
+                            </div>
+
+                            <div className="col-span-6">
+                              <input
+                                type="text"
+                                value={dl.url}
+                                onChange={(e) =>
+                                  handleUpdateDownloadLink(idx, "url", e.target.value)
+                                }
+                                placeholder="ลิงก์ Bunny.net CDN เช่น https://aifullfill.b-cdn.net/..."
+                                className="w-full py-1.5 px-2.5 bg-slate-950 border border-slate-800 rounded-lg text-brand-emerald font-mono text-[11px] focus:outline-none focus:border-brand-emerald"
+                              />
+                            </div>
                           </div>
                         </div>
                       ))}
@@ -1137,24 +1145,14 @@ export default function AdminLicensesPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-slate-300 font-bold mb-1">เวอร์ชัน</label>
+                  <label className="block text-slate-300 font-bold mb-1">หมวดหมู่</label>
                   <input
                     type="text"
-                    value={appForm.min_version}
-                    onChange={(e) => setAppForm({ ...appForm, min_version: e.target.value })}
-                    placeholder="v1.0.0"
-                    className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-300 font-bold mb-1">ขนาดไฟล์</label>
-                  <input
-                    type="text"
-                    value={appForm.file_size}
-                    onChange={(e) => setAppForm({ ...appForm, file_size: e.target.value })}
-                    placeholder="85 MB"
+                    value={appForm.category}
+                    onChange={(e) => setAppForm({ ...appForm, category: e.target.value })}
+                    placeholder="AI Video Studio"
                     className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white"
                   />
                 </div>
@@ -1183,29 +1181,6 @@ export default function AdminLicensesPage() {
                     <option value="standard">Standard</option>
                     <option value="premium">Premium</option>
                   </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-300 font-bold mb-1">หมวดหมู่</label>
-                  <input
-                    type="text"
-                    value={appForm.category}
-                    onChange={(e) => setAppForm({ ...appForm, category: e.target.value })}
-                    placeholder="AI Video Studio"
-                    className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-300 font-bold mb-1">ระบบปฏิบัติการ (OS)</label>
-                  <input
-                    type="text"
-                    value={appForm.os}
-                    onChange={(e) => setAppForm({ ...appForm, os: e.target.value })}
-                    placeholder="Windows (Portable .zip)"
-                    className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white"
-                  />
                 </div>
               </div>
 
