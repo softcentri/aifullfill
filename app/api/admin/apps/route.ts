@@ -1,0 +1,166 @@
+import { NextResponse } from "next/server";
+import { verifyAdmin } from "@/utils/supabase/admin-auth";
+import { createClient } from "@/utils/supabase/server";
+
+// GET: ดึงรายการ App ทั้งหมด (ใช้ได้ทั้งหน้า /tools และหน้า /admin)
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const includeInactive = searchParams.get("all") === "true";
+
+    const supabase = await createClient();
+    let query = supabase
+      .from("mcp_servers")
+      .select("*")
+      .order("order_number", { ascending: true })
+      .order("created_at", { ascending: true });
+
+    if (!includeInactive) {
+      query = query.eq("is_active", true);
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    return NextResponse.json({ apps: data || [] });
+  } catch (err: any) {
+    console.error("GET /api/admin/apps error:", err);
+    return NextResponse.json({ error: err.message || "ไม่สามารถดึงรายการ App ได้" }, { status: 500 });
+  }
+}
+
+// POST: เพิ่ม App ใหม่เข้าระบบ (เฉพาะ Admin)
+export async function POST(request: Request) {
+  const auth = await verifyAdmin();
+  if (!auth.isAdmin) {
+    return NextResponse.json({ error: auth.error }, { status: 403 });
+  }
+
+  try {
+    const body = await request.json();
+    const {
+      slug,
+      name,
+      description,
+      app_type,
+      category,
+      download_url,
+      required_tier,
+      is_active,
+      min_version,
+      os,
+      file_size,
+      badge,
+      order_number,
+    } = body;
+
+    if (!slug || !name) {
+      return NextResponse.json({ error: "กรุณาระบุรหัส App (slug) และชื่อ App" }, { status: 400 });
+    }
+
+    const cleanSlug = String(slug)
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]/g, "-");
+
+    const { data, error } = await auth.supabase
+      .from("mcp_servers")
+      .insert({
+        slug: cleanSlug,
+        name: String(name).trim(),
+        description: description || "",
+        app_type: app_type || "desktop",
+        category: category || "AI Video Studio",
+        download_url: download_url || "#",
+        required_tier: required_tier === "premium" ? "premium" : "standard",
+        is_active: is_active !== undefined ? Boolean(is_active) : true,
+        min_version: min_version || "v1.0.0",
+        os: os || "Windows / Mac",
+        file_size: file_size || "-",
+        badge: badge || "APP",
+        order_number: Number(order_number) || 0,
+      })
+      .select("*")
+      .single();
+
+    if (error) throw error;
+
+    return NextResponse.json({
+      success: true,
+      message: `เพิ่มแอปพลิเคชัน "${data.name}" (${data.slug}) สำเร็จแล้ว`,
+      app: data,
+    });
+  } catch (err: any) {
+    console.error("POST /api/admin/apps error:", err);
+    return NextResponse.json({ error: err.message || "ไม่สามารถเพิ่ม App ได้" }, { status: 500 });
+  }
+}
+
+// PATCH: แก้ไขข้อมูล App หรือสลับสถานะเปิด/ปิด (Master Kill-Switch)
+export async function PATCH(request: Request) {
+  const auth = await verifyAdmin();
+  if (!auth.isAdmin) {
+    return NextResponse.json({ error: auth.error }, { status: 403 });
+  }
+
+  try {
+    const body = await request.json();
+    const { id, ...updates } = body;
+
+    if (!id) {
+      return NextResponse.json({ error: "ต้องระบุ id ของ App ที่ต้องการแก้ไข" }, { status: 400 });
+    }
+
+    if (updates.slug) {
+      updates.slug = String(updates.slug)
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-_]/g, "-");
+    }
+
+    const { data, error } = await auth.supabase
+      .from("mcp_servers")
+      .update(updates)
+      .eq("id", id)
+      .select("*")
+      .single();
+
+    if (error) throw error;
+
+    return NextResponse.json({
+      success: true,
+      message: `อัปเดตข้อมูล "${data.name}" เรียบร้อยแล้ว`,
+      app: data,
+    });
+  } catch (err: any) {
+    console.error("PATCH /api/admin/apps error:", err);
+    return NextResponse.json({ error: err.message || "ไม่สามารถอัปเดต App ได้" }, { status: 500 });
+  }
+}
+
+// DELETE: ลบ App ออกจากระบบ (เฉพาะ Admin)
+export async function DELETE(request: Request) {
+  const auth = await verifyAdmin();
+  if (!auth.isAdmin) {
+    return NextResponse.json({ error: auth.error }, { status: 403 });
+  }
+
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+    if (!id) {
+      return NextResponse.json({ error: "ต้องระบุ id ของ App ที่ต้องการลบ" }, { status: 400 });
+    }
+
+    const { error } = await auth.supabase.from("mcp_servers").delete().eq("id", id);
+    if (error) throw error;
+
+    return NextResponse.json({
+      success: true,
+      message: "ลบรายการ App ออกจากระบบเรียบร้อยแล้ว",
+    });
+  } catch (err: any) {
+    console.error("DELETE /api/admin/apps error:", err);
+    return NextResponse.json({ error: err.message || "ไม่สามารถลบ App ได้" }, { status: 500 });
+  }
+}

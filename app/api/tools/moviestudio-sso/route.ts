@@ -24,6 +24,40 @@ export async function GET(request: Request) {
   let expiresAt = "2099-12-31T23:59:59Z";
 
   if (!isAdmin) {
+    // 1) ตรวจสอบว่าแอป moviestudio-cloud เปิดใช้งานอยู่ในระบบหรือไม่
+    const { data: cloudApp } = await supabase
+      .from("mcp_servers")
+      .select("is_active, required_tier")
+      .eq("slug", "moviestudio-cloud")
+      .maybeSingle();
+
+    if (cloudApp && !cloudApp.is_active) {
+      return NextResponse.redirect(`${origin}/tools?error=app_disabled`);
+    }
+
+    // 2) ตรวจสอบว่าผู้ใช้ถูกจำกัดสิทธิ์ราย App (allowed_tools) หรือไม่
+    const { data: userKey } = await supabase
+      .from("user_api_keys")
+      .select("is_active, allowed_tools")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (userKey) {
+      if (!userKey.is_active) {
+        return NextResponse.redirect(`${origin}/pricing?reason=key_suspended`);
+      }
+      if (
+        Array.isArray(userKey.allowed_tools) &&
+        userKey.allowed_tools.length > 0 &&
+        (userKey.allowed_tools.includes("__NONE__") || !userKey.allowed_tools.includes("moviestudio-cloud"))
+      ) {
+        return NextResponse.redirect(`${origin}/pricing?reason=moviestudio_not_allowed`);
+      }
+    }
+
+    // 3) ตรวจสอบวันหมดอายุของ Subscription
     const { data: sub } = await supabase
       .from("user_subscriptions")
       .select("tier, status, current_period_end")

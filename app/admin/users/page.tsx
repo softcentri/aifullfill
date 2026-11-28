@@ -77,6 +77,13 @@ function UsersManager() {
   const [newMaxDevices, setNewMaxDevices] = useState(2);
   const [isSubmittingDevice, setIsSubmittingDevice] = useState(false);
 
+  // State สำหรับ Modal กำหนดสิทธิ์การใช้ App (allowed_tools)
+  const [appsList, setAppsList] = useState<Array<{ slug: string; name: string; app_type: string }>>([]);
+  const [toolModalUser, setToolModalUser] = useState<UserItem | null>(null);
+  const [toolAccessMode, setToolAccessMode] = useState<"all" | "custom" | "none">("all");
+  const [selectedTools, setSelectedTools] = useState<string[]>([]);
+  const [isSubmittingTools, setIsSubmittingTools] = useState(false);
+
   // Notification message
   const [alert, setAlert] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
@@ -105,7 +112,73 @@ function UsersManager() {
 
   useEffect(() => {
     fetchUsers();
+    fetch("/api/admin/apps?all=true")
+      .then((r) => (r.ok ? r.json() : { apps: [] }))
+      .then((d) => setAppsList(d.apps || []))
+      .catch(() => {});
   }, []);
+
+  const handleOpenToolModal = (user: UserItem) => {
+    setToolModalUser(user);
+    const allowed = user.apiKey?.allowed_tools || null;
+    if (!allowed || allowed.length === 0) {
+      setToolAccessMode("all");
+      setSelectedTools(appsList.map((a) => a.slug));
+    } else if (allowed.includes("__NONE__")) {
+      setToolAccessMode("none");
+      setSelectedTools([]);
+    } else {
+      setToolAccessMode("custom");
+      setSelectedTools(allowed);
+    }
+  };
+
+  const handleSaveUserTools = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!toolModalUser) return;
+    setIsSubmittingTools(true);
+    try {
+      const allowedPayload =
+        toolAccessMode === "all"
+          ? null
+          : toolAccessMode === "none"
+          ? ["__NONE__"]
+          : selectedTools.length > 0
+          ? selectedTools
+          : ["__NONE__"];
+
+      const body = toolModalUser.apiKey
+        ? {
+            keyId: toolModalUser.apiKey.id,
+            action: "update_tools",
+            allowedTools: allowedPayload,
+          }
+        : {
+            action: "create_key_for_user",
+            targetUserId: toolModalUser.user_id,
+            maxDevices: 2,
+            allowedTools: allowedPayload,
+          };
+
+      const res = await fetch("/api/admin/users/devices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showAlert("success", data.message);
+        setToolModalUser(null);
+        fetchUsers();
+      } else {
+        showAlert("error", data.error || "บันทึกสิทธิ์ App ไม่สำเร็จ");
+      }
+    } catch (err) {
+      showAlert("error", "เกิดข้อผิดพลาดในการบันทึกสิทธิ์ App");
+    } finally {
+      setIsSubmittingTools(false);
+    }
+  };
 
   // กรองข้อมูล
   const filteredUsers = users.filter((u) => {
@@ -456,7 +529,7 @@ function UsersManager() {
                       {/* Devices Quota & Reset */}
                       <td className="py-4 px-4">
                         {u.apiKey ? (
-                          <div className="space-y-1">
+                          <div className="space-y-1.5">
                             <div className="flex items-center gap-2">
                               <Laptop className="w-3.5 h-3.5 text-brand-emerald" />
                               <span className="font-bold text-white text-[11px]">
@@ -464,7 +537,26 @@ function UsersManager() {
                               </span>
                             </div>
 
-                            <div className="flex items-center gap-2 text-[10px]">
+                            <div className="text-[10px]">
+                              {!u.apiKey.allowed_tools || u.apiKey.allowed_tools.length === 0 ? (
+                                <span className="text-brand-emerald font-semibold">✓ ใช้ได้ทุก App</span>
+                              ) : u.apiKey.allowed_tools.includes("__NONE__") ? (
+                                <span className="text-rose-400 font-semibold">⛔ ระงับทุก App</span>
+                              ) : (
+                                <span className="text-indigo-300 font-mono">
+                                  App: {u.apiKey.allowed_tools.join(", ")}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center flex-wrap gap-2 text-[10px]">
+                              <button
+                                onClick={() => handleOpenToolModal(u)}
+                                className="text-brand-orange hover:text-amber-300 font-bold underline"
+                              >
+                                คุมสิทธิ์ App
+                              </button>
+                              <span className="text-slate-600">•</span>
                               <button
                                 onClick={() => {
                                   setDeviceModalUser(u);
@@ -484,7 +576,15 @@ function UsersManager() {
                             </div>
                           </div>
                         ) : (
-                          <span className="text-[11px] text-slate-500">ยังไม่มี API Key</span>
+                          <div className="space-y-1">
+                            <span className="block text-[11px] text-slate-500">ยังไม่มี API Key</span>
+                            <button
+                              onClick={() => handleOpenToolModal(u)}
+                              className="text-[10px] font-bold text-brand-orange hover:text-amber-300 underline"
+                            >
+                              + สร้างคีย์ & คุมสิทธิ์ App
+                            </button>
+                          </div>
                         )}
                       </td>
 
@@ -706,6 +806,121 @@ function UsersManager() {
                     </>
                   ) : (
                     <span>บันทึกโควตา</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* Modal 3: กำหนดสิทธิ์การใช้ App รายบุคคล (allowed_tools Modal) */}
+      {/* ========================================================================= */}
+      {toolModalUser && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-5 shadow-2xl animate-in zoom-in-95">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-brand-orange" />
+                <h3 className="font-bold text-white text-base">คุมสิทธิ์การใช้ App (`allowed_tools`)</h3>
+              </div>
+              <button
+                onClick={() => setToolModalUser(null)}
+                className="p-1 text-slate-400 hover:text-white rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="text-xs text-slate-400 bg-slate-950 p-3 rounded-2xl border border-slate-800 space-y-1">
+              <div>สมาชิก: <strong className="text-white">{toolModalUser.full_name}</strong></div>
+              <div>อีเมล: <strong className="text-brand-orange">{toolModalUser.email}</strong></div>
+            </div>
+
+            <form onSubmit={handleSaveUserTools} className="space-y-4 text-xs">
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="userToolMode"
+                    checked={toolAccessMode === "all"}
+                    onChange={() => setToolAccessMode("all")}
+                  />
+                  <span className="font-bold text-brand-emerald">อนุญาตทุก App ตามแพ็กเกจสมาชิก</span>
+                </label>
+
+                <label className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="userToolMode"
+                    checked={toolAccessMode === "custom"}
+                    onChange={() => setToolAccessMode("custom")}
+                  />
+                  <span className="font-bold text-brand-orange">เลือกอนุญาตเฉพาะบาง App</span>
+                </label>
+
+                <label className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="userToolMode"
+                    checked={toolAccessMode === "none"}
+                    onChange={() => setToolAccessMode("none")}
+                  />
+                  <span className="font-bold text-rose-400">ระงับการใช้ App ทั้งหมด</span>
+                </label>
+              </div>
+
+              {toolAccessMode === "custom" && (
+                <div className="bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2 max-h-48 overflow-y-auto">
+                  {appsList.map((app) => (
+                    <label
+                      key={app.slug}
+                      className="flex items-center justify-between p-2 rounded-xl bg-slate-900 border border-slate-800 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={selectedTools.includes(app.slug)}
+                          onChange={() =>
+                            setSelectedTools((prev) =>
+                              prev.includes(app.slug)
+                                ? prev.filter((s) => s !== app.slug)
+                                : [...prev, app.slug]
+                            )
+                          }
+                        />
+                        <div>
+                          <div className="font-bold text-white text-xs">{app.name}</div>
+                          <div className="text-[10px] font-mono text-brand-orange">{app.slug}</div>
+                        </div>
+                      </div>
+                      <span className="text-[10px] text-slate-400">{app.app_type}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+
+              <div className="pt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setToolModalUser(null)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingTools}
+                  className="flex-1 py-2.5 rounded-xl bg-brand-orange hover:bg-brand-orange-hover text-white font-bold disabled:opacity-50 flex items-center justify-center gap-1.5"
+                >
+                  {isSubmittingTools ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>กำลังบันทึก...</span>
+                    </>
+                  ) : (
+                    <span>บันทึกสิทธิ์ App</span>
                   )}
                 </button>
               </div>

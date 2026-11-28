@@ -141,7 +141,7 @@ export default function AdminLayout({
       icon: Users,
     },
     {
-      name: "คุมสิทธิ์โปรแกรม & เครื่อง (Licenses)",
+      name: "จัดการ App & คุมสิทธิ์เครื่อง (Apps & Licenses)",
       href: "/admin/licenses",
       icon: Laptop,
     },

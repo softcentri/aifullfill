@@ -28,30 +28,21 @@ export async function POST(request: Request) {
       }
     );
 
-    // ค้นหา API Key
-    const { data: keyData, error } = await supabase
-      .from("user_api_keys")
-      .select("id, user_id, is_active")
-      .eq("key_hash", apiKey)
-      .single();
+    const { data: rpcResult, error: rpcError } = await supabase.rpc("reset_devices_by_api_key", {
+      p_api_key: String(apiKey).trim(),
+    });
 
-    if (error || !keyData || !keyData.is_active) {
+    if (rpcError) {
       return NextResponse.json(
-        { error: "Invalid Key", message: "ไม่พบคีย์หรือคีย์ถูกระงับสิทธิ์" },
-        { status: 403 }
+        { error: "Reset Error", message: rpcError.message },
+        { status: 500 }
       );
     }
 
-    // ล้างรายชื่ออุปกรณ์ที่ผูกไว้ทั้งหมด (Reset Devices)
-    await supabase
-      .from("user_api_keys")
-      .update({ devices: [] })
-      .eq("id", keyData.id);
+    const status = rpcResult?.status || (rpcResult?.success ? 200 : 403);
+    const { status: _omit, ...payload } = rpcResult || {};
 
-    return NextResponse.json({
-      success: true,
-      message: "รีเซ็ตรายชื่ออุปกรณ์สำเร็จแล้ว สามารถนำคีย์ไปลงทะเบียนบนเครื่องใหม่ได้ทันที",
-    });
+    return NextResponse.json(payload, { status });
   } catch (err: any) {
     return NextResponse.json(
       { error: "Server Error", message: err.message },

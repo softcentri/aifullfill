@@ -16,6 +16,8 @@ import {
   CheckCircle2,
   AlertCircle,
   ExternalLink,
+  Layers,
+  Plus,
 } from "lucide-react";
 
 interface AdminStats {
@@ -37,14 +39,16 @@ export default function AdminOverviewPage() {
     activeApiKeys: 0,
   });
   const [recentUsers, setRecentUsers] = useState<any[]>([]);
+  const [apps, setApps] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [statsRes, usersRes] = await Promise.all([
+      const [statsRes, usersRes, appsRes] = await Promise.all([
         fetch("/api/admin/stats"),
         fetch("/api/admin/users"),
+        fetch("/api/admin/apps?all=true"),
       ]);
 
       if (statsRes.ok) {
@@ -55,6 +59,11 @@ export default function AdminOverviewPage() {
       if (usersRes.ok) {
         const usersData = await usersRes.json();
         setRecentUsers((usersData.users || []).slice(0, 5));
+      }
+
+      if (appsRes.ok) {
+        const appsData = await appsRes.json();
+        setApps(appsData.apps || []);
       }
     } catch (err) {
       console.error("Fetch admin data error:", err);
@@ -86,14 +95,24 @@ export default function AdminOverviewPage() {
           </p>
         </div>
 
-        <button
-          onClick={fetchData}
-          disabled={loading}
-          className="self-start sm:self-auto flex items-center gap-2 py-2 px-3.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-all border border-slate-700/80 shadow-sm disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-brand-orange" : ""}`} />
-          <span>รีเฟรชข้อมูล</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <Link
+            href="/admin/licenses"
+            className="flex items-center gap-2 py-2 px-4 rounded-xl text-xs font-bold bg-brand-orange hover:bg-brand-orange-hover text-white transition-all shadow-lg shadow-brand-orange/20"
+          >
+            <Plus className="w-4 h-4" />
+            <span>เพิ่ม App ใหม่ / คุมสิทธิ์ App</span>
+          </Link>
+
+          <button
+            onClick={fetchData}
+            disabled={loading}
+            className="flex items-center gap-2 py-2 px-3.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-all border border-slate-700/80 shadow-sm disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-brand-orange" : ""}`} />
+            <span>รีเฟรชข้อมูล</span>
+          </button>
+        </div>
       </div>
 
       {/* Metric Cards Grid */}
@@ -227,17 +246,17 @@ export default function AdminOverviewPage() {
 
           <Link
             href="/admin/licenses"
-            className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/60 hover:bg-slate-800 hover:border-brand-emerald/40 transition-all flex items-center gap-3.5 group"
+            className="p-4 rounded-2xl bg-slate-800/60 border border-brand-emerald/40 hover:bg-slate-800 hover:border-brand-emerald transition-all flex items-center gap-3.5 group"
           >
             <div className="w-10 h-10 rounded-xl bg-brand-emerald/15 text-brand-emerald flex items-center justify-center shrink-0">
-              <Laptop className="w-5 h-5" />
+              <Layers className="w-5 h-5" />
             </div>
             <div>
               <h4 className="text-xs font-bold text-white group-hover:text-brand-emerald transition-colors">
-                ปลดล็อก / เพิ่มโควตาเครื่อง
+                เพิ่ม App ใหม่ & คุมสิทธิ์เครื่อง
               </h4>
               <p className="text-[11px] text-slate-400">
-                รีเซ็ตเครื่องเมื่อลูกค้าเปลี่ยนคอม หรือขยายเป็น 3-5 เครื่อง
+                ลงทะเบียน App ใหม่ (เช่น MovieStudio Portable), ตั้ง allowed_tools และรีเซ็ตเครื่อง
               </p>
             </div>
           </Link>
@@ -258,6 +277,55 @@ export default function AdminOverviewPage() {
               </p>
             </div>
           </Link>
+        </div>
+      </div>
+
+      {/* App Catalog Summary on Overview */}
+      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <Layers className="w-4 h-4 text-brand-orange" />
+              <span>รายการ App ในระบบตรวจสิทธิ์ ({apps.length} แอป)</span>
+            </h3>
+            <p className="text-xs text-slate-400">
+              แอปที่ลงทะเบียนไว้สำหรับตรวจสอบ API Key (/api/v1/mcp/verify), SSO และแสดงในหน้า /tools
+            </p>
+          </div>
+          <Link
+            href="/admin/licenses"
+            className="self-start sm:self-auto py-2 px-3.5 rounded-xl text-xs font-bold bg-brand-orange hover:bg-brand-orange-hover text-white flex items-center gap-1.5 transition-all"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>เพิ่ม App ใหม่ / จัดการสิทธิ์ App</span>
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {apps.map((app) => (
+            <div
+              key={app.id}
+              className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3"
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-white text-xs truncate">{app.name}</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/30">
+                    {app.badge || "APP"}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">
+                  toolName: <code className="text-brand-orange font-mono font-bold">{app.slug}</code> • {app.min_version} • {app.os}
+                </div>
+              </div>
+              <Link
+                href="/admin/licenses"
+                className="py-1.5 px-3 rounded-xl text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 shrink-0"
+              >
+                แก้ไข / ลิงก์ .zip
+              </Link>
+            </div>
+          ))}
         </div>
       </div>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { 
   Wrench, 
@@ -21,17 +21,23 @@ import {
   Palette,
   Briefcase,
   Terminal,
-  Zap
+  Zap,
+  KeyRound,
+  RotateCcw,
+  ShieldCheck
 } from "lucide-react";
 
 interface DesktopTool {
   id: string;
+  slug?: string;
   name: string;
   category: string;
   description: string;
   version: string;
   os: string;
   fileSize: string;
+  downloadUrl?: string;
+  badge?: string;
   requiredTier: "standard" | "premium";
 }
 
@@ -57,6 +63,19 @@ interface AiGemItem {
 }
 
 const DESKTOP_TOOLS: DesktopTool[] = [
+  {
+    id: "moviestudio-portable",
+    slug: "moviestudio-portable",
+    name: "MovieStudio Portable (AI Short-Film Studio)",
+    category: "AI Video Studio",
+    description: "สตูดิโอสร้างหนังสั้น AI แบบ Portable รันบนเครื่องของคุณ (เขียนบท, แตก Shot, เจนภาพ/วิดีโอ, รวมไฟล์) ยืนยันสิทธิ์ด้วย API Key จากหน้า Dashboard พร้อม Offline Cache 12 ชม.",
+    version: "v1.0.0",
+    os: "Windows (Portable .zip)",
+    fileSize: "Portable ZIP",
+    downloadUrl: "#",
+    badge: "PORTABLE",
+    requiredTier: "standard",
+  },
   {
     id: "dt-1",
     name: "FastMark: ใส่ลายน้ำและแปลงวิดีโอ 60 FPS",
@@ -258,16 +277,114 @@ export default function ToolsPage() {
   const [activeTab, setActiveTab] = useState<"all" | "desktop" | "web" | "gems">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedGem, setSelectedGem] = useState<AiGemItem | null>(null);
+  const [selectedDesktopTool, setSelectedDesktopTool] = useState<DesktopTool | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [desktopTools, setDesktopTools] = useState<DesktopTool[]>(DESKTOP_TOOLS);
+  const [webApps, setWebApps] = useState<WebAppItem[]>(WEB_APPS);
+
+  // ดึงข้อมูล App ที่ลงทะเบียนไว้ในฐานข้อมูล (mcp_servers) มาผสานกับรายการเริ่มต้น
+  useEffect(() => {
+    fetch("/api/admin/apps")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data || !Array.isArray(data.apps)) return;
+        const dbApps = data.apps;
+
+        // อัปเดตหรือเพิ่ม Desktop Apps จากฐานข้อมูล
+        setDesktopTools((prev) => {
+          const updated = prev.map((item) => {
+            const match = dbApps.find(
+              (a: any) => a.app_type === "desktop" && (a.slug === item.slug || a.slug === item.id)
+            );
+            if (!match) return item;
+            return {
+              ...item,
+              name: match.name || item.name,
+              category: match.category || item.category,
+              description: match.description || item.description,
+              version: match.min_version || item.version,
+              os: match.os || item.os,
+              fileSize: match.file_size || item.fileSize,
+              downloadUrl: match.download_url || item.downloadUrl,
+              badge: match.badge || item.badge,
+              requiredTier: match.required_tier || item.requiredTier,
+            };
+          });
+
+          const newFromDb: DesktopTool[] = dbApps
+            .filter(
+              (a: any) =>
+                a.app_type === "desktop" &&
+                !updated.some((u) => u.slug === a.slug || u.id === a.slug)
+            )
+            .map((a: any) => ({
+              id: a.slug,
+              slug: a.slug,
+              name: a.name,
+              category: a.category || "AI Video Studio",
+              description: a.description || "",
+              version: a.min_version || "v1.0.0",
+              os: a.os || "Windows / Mac",
+              fileSize: a.file_size || "-",
+              downloadUrl: a.download_url || "#",
+              badge: a.badge || "APP",
+              requiredTier: a.required_tier || "standard",
+            }));
+
+          return [...newFromDb, ...updated];
+        });
+
+        // อัปเดตหรือเพิ่ม Web Apps จากฐานข้อมูล
+        setWebApps((prev) => {
+          const updated = prev.map((item) => {
+            const match = dbApps.find(
+              (a: any) =>
+                a.app_type === "web" &&
+                (a.slug === item.id || (a.slug === "moviestudio-cloud" && item.id === "wa-moviestudio"))
+            );
+            if (!match) return item;
+            return {
+              ...item,
+              name: match.name || item.name,
+              category: match.category || item.category,
+              description: match.description || item.description,
+              url: match.download_url || item.url,
+              badge: match.badge || item.badge,
+              requiredTier: match.required_tier || item.requiredTier,
+            };
+          });
+
+          const newFromDb: WebAppItem[] = dbApps
+            .filter(
+              (a: any) =>
+                a.app_type === "web" &&
+                a.slug !== "moviestudio-cloud" &&
+                !updated.some((u) => u.id === a.slug)
+            )
+            .map((a: any) => ({
+              id: a.slug,
+              name: a.name,
+              category: a.category || "Cloud App",
+              description: a.description || "",
+              url: a.download_url || "#",
+              badge: a.badge || "APP",
+              requiredTier: a.required_tier || "standard",
+            }));
+
+          return [...newFromDb, ...updated];
+        });
+      })
+      .catch(() => {});
+  }, []);
 
   // การกรองข้อมูล
-  const filteredDesktop = DESKTOP_TOOLS.filter((t) =>
+  const filteredDesktop = desktopTools.filter((t) =>
     t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     t.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
     t.category.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const filteredWeb = WEB_APPS.filter((w) =>
+  const filteredWeb = webApps.filter((w) =>
     w.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     w.description.toLowerCase().includes(searchQuery.toLowerCase())
   );
@@ -278,7 +395,7 @@ export default function ToolsPage() {
     g.groupLabel.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const totalCount = DESKTOP_TOOLS.length + WEB_APPS.length + AI_GEMS.length;
+  const totalCount = desktopTools.length + webApps.length + AI_GEMS.length;
 
   const handleCopyPrompt = (text: string) => {
     navigator.clipboard?.writeText(text);
@@ -457,13 +574,20 @@ export default function ToolsPage() {
                     </div>
 
                     <div className="p-4 bg-slate-950/60 border-t border-slate-800 flex items-center justify-between">
-                      <span className="text-xs font-semibold text-slate-400">ฟรีในบุฟเฟต์</span>
+                      <span className="text-xs font-semibold text-slate-400">
+                        {tool.slug ? `ยืนยันสิทธิ์ด้วย API Key` : "ฟรีในบุฟเฟต์"}
+                      </span>
                       <button
-                        onClick={() => alert(`เริ่มดาวน์โหลด ${tool.name} แล้วครับ!`)}
+                        onClick={() => {
+                          setSelectedDesktopTool(tool);
+                          if (tool.downloadUrl && tool.downloadUrl !== "#") {
+                            window.open(tool.downloadUrl, "_blank", "noopener,noreferrer");
+                          }
+                        }}
                         className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-950 bg-brand-emerald hover:bg-emerald-400 transition-colors flex items-center gap-1.5 shadow-sm"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        <span>ดาวน์โหลด</span>
+                        <span>ดาวน์โหลด .zip</span>
                       </button>
                     </div>
                   </div>
@@ -661,6 +785,106 @@ export default function ToolsPage() {
                 </button>
               </div>
 
+            </div>
+          </div>
+        )}
+
+        {/* Modal ดาวน์โหลดและคู่มือยืนยันสิทธิ์ด้วย API Key (สำหรับ MovieStudio Portable & Desktop Apps) */}
+        {selectedDesktopTool && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+            <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-5 shadow-2xl relative tactile-card">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <span className="text-xs font-bold text-brand-emerald uppercase tracking-wider flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Desktop Portable & License Guide</span>
+                  </span>
+                  <h3 className="text-lg font-bold text-white mt-1">
+                    {selectedDesktopTool.name}
+                  </h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    {selectedDesktopTool.version} • {selectedDesktopTool.os}
+                    {selectedDesktopTool.slug && (
+                      <>
+                        {" "}• รหัสแอป: <code className="text-brand-orange font-mono">{selectedDesktopTool.slug}</code>
+                      </>
+                    )}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setSelectedDesktopTool(null)}
+                  className="p-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-3 text-xs text-slate-300">
+                <div className="font-bold text-white flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-brand-orange" />
+                  <span>ขั้นตอนการติดตั้งและยืนยันสิทธิ์การใช้งาน (License & Device Lock)</span>
+                </div>
+                <ol className="list-decimal list-inside space-y-2 text-slate-300 leading-relaxed">
+                  <li>
+                    ดาวน์โหลดไฟล์ <strong className="text-white">.zip</strong> และแตกไฟล์ลงบนเครื่องคอมพิวเตอร์ของคุณ
+                  </li>
+                  <li>
+                    ไปที่หน้า{" "}
+                    <Link href="/dashboard" className="text-brand-emerald font-bold underline">
+                      แดชบอร์ดสมาชิก (/dashboard)
+                    </Link>{" "}
+                    เพื่อคัดลอก <code className="text-brand-orange font-mono font-bold">AIFULLFILL_API_KEY</code> ของคุณ
+                  </li>
+                  <li>
+                    เปิดโปรแกรมครั้งแรกแล้ววาง <strong className="text-white">API Key</strong> ระบบจะตรวจสอบสิทธิ์กับ{" "}
+                    <code className="text-slate-400 font-mono">aifullfill.com</code> และผูกเครื่องอัตโนมัติ (รองรับ Offline Cache 12 ชั่วโมง)
+                  </li>
+                  <li>
+                    หากต้องการย้ายเครื่องคอมพิวเตอร์ สามารถกดปุ่ม{" "}
+                    <strong className="text-rose-400">รีเซ็ตอุปกรณ์ (Reset Devices)</strong> ได้เองตลอดเวลาที่หน้า{" "}
+                    <Link href="/dashboard" className="text-brand-emerald underline">
+                      /dashboard
+                    </Link>
+                  </li>
+                </ol>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center gap-3 pt-1">
+                {selectedDesktopTool.downloadUrl && selectedDesktopTool.downloadUrl !== "#" ? (
+                  <a
+                    href={selectedDesktopTool.downloadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full sm:flex-1 py-3 px-4 rounded-xl text-center text-xs font-bold text-slate-950 bg-brand-emerald hover:bg-emerald-400 transition-colors flex items-center justify-center gap-2 shadow"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>ดาวน์โหลดไฟล์ .zip อีกครั้ง</span>
+                  </a>
+                ) : (
+                  <Link
+                    href="/dashboard"
+                    className="w-full sm:flex-1 py-3 px-4 rounded-xl text-center text-xs font-bold text-slate-950 bg-brand-emerald hover:bg-emerald-400 transition-colors flex items-center justify-center gap-2 shadow"
+                  >
+                    <KeyRound className="w-4 h-4" />
+                    <span>ไปหน้า Dashboard เพื่อรับ API Key</span>
+                  </Link>
+                )}
+
+                <Link
+                  href="/dashboard"
+                  className="w-full sm:w-auto py-3 px-4 rounded-xl text-xs font-bold text-brand-orange bg-brand-orange/15 hover:bg-brand-orange/25 border border-brand-orange/30 transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>จัดการคีย์ & รีเซ็ตเครื่อง</span>
+                </Link>
+
+                <button
+                  onClick={() => setSelectedDesktopTool(null)}
+                  className="w-full sm:w-auto py-3 px-4 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800 transition-colors"
+                >
+                  ปิด
+                </button>
+              </div>
             </div>
           </div>
         )}
