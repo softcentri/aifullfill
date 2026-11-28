@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 
 interface PlanOption {
-  id: "monthly" | "yearly" | "lifetime";
+  id: string;
   name: string;
   badge: string;
   price: number;
@@ -91,13 +91,42 @@ function CheckoutContent() {
   const supabase = createClient();
 
   const initialPlanParam = searchParams.get("plan");
-  const initialPlanId: "monthly" | "yearly" | "lifetime" =
-    initialPlanParam === "monthly" || initialPlanParam === "lifetime"
-      ? initialPlanParam
-      : "yearly";
+  const [planOptions, setPlanOptions] = useState<PlanOption[]>(PLAN_OPTIONS);
+  const [selectedPlanId, setSelectedPlanId] = useState<string>(initialPlanParam || "yearly");
+  const selectedPlan =
+    planOptions.find((p) => p.id === selectedPlanId) ||
+    planOptions.find((p) => p.id === "yearly") ||
+    planOptions[0];
 
-  const [selectedPlanId, setSelectedPlanId] = useState<"monthly" | "yearly" | "lifetime">(initialPlanId);
-  const selectedPlan = PLAN_OPTIONS.find((p) => p.id === selectedPlanId) || PLAN_OPTIONS[1];
+  useEffect(() => {
+    fetch("/api/packages")
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data.packages) && data.packages.length > 0) {
+          const mapped: PlanOption[] = data.packages.map((pkg: any) => ({
+            id: pkg.slug,
+            name: pkg.name,
+            badge:
+              pkg.duration_type === "lifetime"
+                ? "ตลอดชีพ (Lifetime)"
+                : pkg.duration_type === "fixed_date" && pkg.fixed_expires_at
+                ? `ถึง ${new Date(pkg.fixed_expires_at).toLocaleDateString("th-TH")}`
+                : pkg.badge || `${pkg.duration_days || 30} วัน`,
+            price: Number(pkg.price),
+            periodLabel: pkg.period_label || "/ เดือน",
+            tierLabel: pkg.tier === "premium" ? "PREMIUM" : "STANDARD",
+            features: Array.isArray(pkg.features) ? pkg.features : [],
+          }));
+          setPlanOptions(mapped);
+          if (initialPlanParam && mapped.some((m) => m.id === initialPlanParam)) {
+            setSelectedPlanId(initialPlanParam);
+          } else if (!mapped.some((m) => m.id === selectedPlanId)) {
+            setSelectedPlanId(mapped[0].id);
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loadingUser, setLoadingUser] = useState(true);
@@ -513,7 +542,7 @@ function CheckoutContent() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {PLAN_OPTIONS.map((plan) => {
+                {planOptions.map((plan) => {
                   const active = plan.id === selectedPlanId;
                   return (
                     <button

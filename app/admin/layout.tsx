@@ -20,6 +20,7 @@ import {
   X,
   ExternalLink,
   DollarSign,
+  Package,
 } from "lucide-react";
 
 export default function AdminLayout({
@@ -149,6 +150,11 @@ export default function AdminLayout({
       name: "จัดการคอร์สเรียน (Courses)",
       href: "/admin/courses",
       icon: BookOpen,
+    },
+    {
+      name: "จัดการแพ็กเกจ (Packages)",
+      href: "/admin/packages",
+      icon: Package,
     },
     {
       name: "พาร์ทเนอร์ & ค่าคอม (Affiliates)",

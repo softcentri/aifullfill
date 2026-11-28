@@ -67,10 +67,29 @@ export async function POST(request: Request) {
       imageHeight,
     } = body;
 
-    const plan = PLANS[planId];
+    let plan = PLANS[planId];
+
+    // ดึงข้อมูลแพ็กเกจจากตาราง packages ใน Supabase (รองรับแพ็กเกจที่ Admin สร้างเอง)
+    const { data: dbPkg } = await supabase
+      .from("packages")
+      .select("slug, name, tier, interval, price, is_active")
+      .eq("slug", String(planId || "").trim())
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (dbPkg) {
+      plan = {
+        id: dbPkg.slug,
+        name: dbPkg.name,
+        tier: dbPkg.tier,
+        interval: dbPkg.interval,
+        price: Number(dbPkg.price),
+      };
+    }
+
     if (!plan) {
       return NextResponse.json(
-        { error: "แพ็กเกจที่เลือกไม่ถูกต้อง" },
+        { error: "แพ็กเกจที่เลือกไม่ถูกต้อง หรือถูกปิดใช้งานแล้ว" },
         { status: 400 }
       );
     }

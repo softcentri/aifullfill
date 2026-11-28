@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   Sparkles,
@@ -19,6 +19,33 @@ import {
 } from "lucide-react";
 
 export default function PricingPage() {
+  const [packages, setPackages] = useState<any[]>([]);
+  const [loadingPackages, setLoadingPackages] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/packages")
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data.packages) && data.packages.length > 0) {
+          setPackages(data.packages);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoadingPackages(false));
+  }, []);
+
+  const formatDurationLabel = (pkg: any) => {
+    if (pkg.duration_type === "lifetime") return "ตลอดชีพ (Lifetime)";
+    if (pkg.duration_type === "fixed_date" && pkg.fixed_expires_at) {
+      return `ถึง ${new Date(pkg.fixed_expires_at).toLocaleDateString("th-TH", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })}`;
+    }
+    return `${pkg.duration_days || 30} วัน`;
+  };
+
   const comparisonRows = [
     {
       feature: "คอร์สกลุ่ม Standard (E-Book, ComfyUI, Video, Desktop Agent, Local AI)",
@@ -82,8 +109,99 @@ export default function PricingPage() {
         </div>
 
         {/* =========================================================================
-            2. PRICING CARDS (3 TIERS)
+            2. PRICING CARDS (DYNAMIC FROM SUPABASE PACKAGES)
         ========================================================================= */}
+        {!loadingPackages && packages.length > 0 ? (
+          <div className={`grid grid-cols-1 ${packages.length === 2 ? "md:grid-cols-2 max-w-4xl mx-auto" : "md:grid-cols-3"} gap-8 items-stretch`}>
+            {packages.map((pkg) => {
+              const isPopular = Boolean(pkg.is_popular);
+              const isLifetime = pkg.duration_type === "lifetime" || pkg.interval === "lifetime";
+
+              return (
+                <div
+                  key={pkg.id}
+                  className={`bg-slate-900/90 rounded-3xl p-8 flex flex-col justify-between transition-all ${
+                    isPopular
+                      ? "border-2 border-brand-orange relative shadow-2xl shadow-brand-orange/15 transform md:-translate-y-3"
+                      : "border border-slate-800 tactile-card hover:border-slate-700"
+                  }`}
+                >
+                  {isPopular && (
+                    <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-brand-orange text-white text-xs font-extrabold uppercase tracking-wide shadow-md whitespace-nowrap">
+                      ★ แนะนำยอดนิยม • คุ้มค่าที่สุด
+                    </div>
+                  )}
+
+                  <div>
+                    <div className="flex items-center justify-between mb-4 gap-2">
+                      <span
+                        className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                          isPopular
+                            ? "bg-brand-orange/15 text-brand-orange border-brand-orange/30"
+                            : isLifetime
+                            ? "bg-brand-emerald/15 text-brand-emerald border-brand-emerald/30"
+                            : "bg-slate-800 text-slate-300 border-slate-700"
+                        }`}
+                      >
+                        {pkg.badge || (pkg.tier === "premium" ? "Premium" : "Standard")}
+                      </span>
+                      <span className="text-xs text-slate-400 font-medium">
+                        {formatDurationLabel(pkg)}
+                      </span>
+                    </div>
+
+                    <h2 className="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-2">
+                      <span>{pkg.name}</span>
+                      {isLifetime && <Crown className="w-4 h-4 text-amber-400" />}
+                    </h2>
+
+                    <div className="mt-4 flex items-baseline gap-1.5">
+                      <span className="text-4xl font-extrabold text-white">
+                        ฿{Number(pkg.price).toLocaleString()}
+                      </span>
+                      <span className="text-slate-400 text-sm">{pkg.period_label}</span>
+                    </div>
+
+                    {pkg.description && (
+                      <p className="text-xs text-slate-400 mt-2">{pkg.description}</p>
+                    )}
+
+                    <ul className="space-y-3 mt-6 text-sm text-slate-300">
+                      {(Array.isArray(pkg.features) ? pkg.features : []).map(
+                        (feat: string, idx: number) => (
+                          <li key={idx} className="flex items-center gap-2.5">
+                            <CheckCircle2 className="w-4 h-4 text-brand-emerald flex-shrink-0" />
+                            <span>{feat}</span>
+                          </li>
+                        )
+                      )}
+                    </ul>
+                  </div>
+
+                  <div className="pt-8">
+                    <Link
+                      href={`/checkout?plan=${pkg.slug}`}
+                      className={`w-full py-3.5 px-4 text-sm font-bold rounded-full text-center flex items-center justify-center gap-2 transition-all ${
+                        isPopular
+                          ? "bg-brand-orange hover:bg-brand-orange-hover text-white tactile-button-primary shadow-lg shadow-brand-orange/25"
+                          : isLifetime
+                          ? "bg-brand-emerald hover:bg-brand-emerald-dark text-slate-950 shadow-lg shadow-brand-emerald/20"
+                          : "border border-slate-700 bg-slate-800 hover:bg-slate-700 text-white tactile-button-secondary"
+                      }`}
+                    >
+                      {isPopular && <Zap className="w-4 h-4 fill-white" />}
+                      {isLifetime && <Crown className="w-4 h-4" />}
+                      <span>
+                        สมัคร {pkg.name} (฿{Number(pkg.price).toLocaleString()})
+                      </span>
+                      {!isPopular && !isLifetime && <ArrowRight className="w-4 h-4" />}
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-stretch">
           
           {/* Plan 1: Standard Monthly */}
@@ -245,6 +363,7 @@ export default function PricingPage() {
           </div>
 
         </div>
+        )}
 
         {/* =========================================================================
             3. COMPARISON TABLE
