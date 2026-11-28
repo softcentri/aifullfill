@@ -53,6 +53,26 @@ interface AppCatalogItem {
   order_number: number;
 }
 
+const DEFAULT_APP_CATEGORIES = [
+  { value: "AI Video Studio", label: "🎬 AI Video Studio (สตูดิโอสร้างวิดีโอ/หนังสั้น)" },
+  { value: "Video & Media", label: "🎥 Video & Media (ตัดต่อ/แปลงไฟล์/Upscale)" },
+  { value: "Audio & Voice", label: "🎙️ Audio & Voice (พากย์เสียง/TTS/ดนตรี)" },
+  { value: "Image & Creative", label: "🎨 Image & Creative (เจนภาพ/กราฟิก/ปกคลิป)" },
+  { value: "Marketing & E-Commerce", label: "📈 Marketing & E-Commerce (การตลาด/SEO/ร้านค้า)" },
+  { value: "Automation", label: "🤖 Automation & Bot (ระบบอัตโนมัติ/ตรวจสลิป)" },
+  { value: "Developer", label: "💻 Developer & MCP Agent (เครื่องมือสายโค้ด)" },
+];
+
+const DEFAULT_APP_BADGES = [
+  { value: "PORTABLE", label: "PORTABLE (รันในเครื่อง .zip)" },
+  { value: "APP", label: "APP (แอปมาตรฐาน)" },
+  { value: "CLOUD SSO", label: "CLOUD SSO (เว็บแอปเชื่อมสิทธิ์)" },
+  { value: "NEW", label: "NEW (มาใหม่)" },
+  { value: "HOT", label: "HOT (ยอดนิยม)" },
+  { value: "VIP", label: "VIP (พิเศษ)" },
+  { value: "FREE", label: "FREE (ใช้งานฟรี)" },
+];
+
 export default function AdminLicensesPage() {
   const [users, setUsers] = useState<any[]>([]);
   const [apps, setApps] = useState<AppCatalogItem[]>([]);
@@ -89,6 +109,9 @@ export default function AdminLicensesPage() {
     order_number: 1,
   });
   const [isSavingApp, setIsSavingApp] = useState(false);
+  const [customCategories, setCustomCategories] = useState<Array<{ value: string; label: string }>>([]);
+  const [addingNewCategory, setAddingNewCategory] = useState(false);
+  const [newCategoryInput, setNewCategoryInput] = useState("");
 
   // Modal ตั้งค่าสิทธิ์ App รายบุคคล (allowed_tools)
   const [toolModalUser, setToolModalUser] = useState<any | null>(null);
@@ -1147,25 +1170,94 @@ export default function AdminLicensesPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-slate-300 font-bold mb-1">หมวดหมู่</label>
-                  <input
-                    type="text"
-                    value={appForm.category}
-                    onChange={(e) => setAppForm({ ...appForm, category: e.target.value })}
-                    placeholder="AI Video Studio"
-                    className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white"
-                  />
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-slate-300 font-bold">หมวดหมู่ App</label>
+                    <button
+                      type="button"
+                      onClick={() => setAddingNewCategory(!addingNewCategory)}
+                      className="text-[10px] font-bold text-brand-orange hover:text-amber-300 underline"
+                    >
+                      {addingNewCategory ? "เลือกจากรายการ" : "+ เพิ่มหมวดใหม่"}
+                    </button>
+                  </div>
+
+                  {addingNewCategory ? (
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={newCategoryInput}
+                        onChange={(e) => setNewCategoryInput(e.target.value)}
+                        placeholder="ชื่อหมวดหมู่ใหม่..."
+                        className="w-full py-2 px-2.5 bg-slate-950 border border-brand-orange rounded-xl text-white text-xs focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const clean = newCategoryInput.trim();
+                          if (clean) {
+                            if (
+                              !DEFAULT_APP_CATEGORIES.some((c) => c.value === clean) &&
+                              !customCategories.some((c) => c.value === clean)
+                            ) {
+                              setCustomCategories((prev) => [
+                                ...prev,
+                                { value: clean, label: `📁 ${clean}` },
+                              ]);
+                            }
+                            setAppForm({ ...appForm, category: clean });
+                          }
+                          setNewCategoryInput("");
+                          setAddingNewCategory(false);
+                        }}
+                        className="px-2.5 py-2 rounded-xl bg-brand-orange text-white font-bold text-[11px] shrink-0"
+                      >
+                        ใช้
+                      </button>
+                    </div>
+                  ) : (
+                    <select
+                      value={appForm.category}
+                      onChange={(e) => setAppForm({ ...appForm, category: e.target.value })}
+                      className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-brand-orange"
+                    >
+                      {[
+                        ...DEFAULT_APP_CATEGORIES,
+                        ...customCategories,
+                        ...(appForm.category &&
+                        !DEFAULT_APP_CATEGORIES.some((c) => c.value === appForm.category) &&
+                        !customCategories.some((c) => c.value === appForm.category)
+                          ? [{ value: appForm.category, label: `📁 ${appForm.category}` }]
+                          : []),
+                      ].map((cat) => (
+                        <option key={cat.value} value={cat.value}>
+                          {cat.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
+
                 <div>
                   <label className="block text-slate-300 font-bold mb-1">ป้ายกำกับ (Badge)</label>
-                  <input
-                    type="text"
+                  <select
                     value={appForm.badge}
                     onChange={(e) => setAppForm({ ...appForm, badge: e.target.value })}
-                    placeholder="PORTABLE"
-                    className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white"
-                  />
+                    className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-brand-orange"
+                  >
+                    {[
+                      ...DEFAULT_APP_BADGES,
+                      ...(appForm.badge &&
+                      !DEFAULT_APP_BADGES.some((b) => b.value === appForm.badge)
+                        ? [{ value: appForm.badge, label: appForm.badge }]
+                        : []),
+                    ].map((b) => (
+                      <option key={b.value} value={b.value}>
+                        {b.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
+
                 <div>
                   <label className="block text-slate-300 font-bold mb-1">แพ็กเกจขั้นต่ำ</label>
                   <select
@@ -1176,10 +1268,10 @@ export default function AdminLicensesPage() {
                         required_tier: e.target.value as "standard" | "premium",
                       })
                     }
-                    className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white"
+                    className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-brand-orange"
                   >
                     <option value="standard">Standard</option>
-                    <option value="premium">Premium</option>
+                    <option value="premium">Premium (Buffet)</option>
                   </select>
                 </div>
               </div>
