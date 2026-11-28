@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { 
   Code2, 
@@ -151,6 +151,31 @@ export default function ProjectsPage() {
   const [selectedTier, setSelectedTier] = useState<"all" | "standard" | "premium">("all");
   const [selectedModalProject, setSelectedModalProject] = useState<ProjectItem | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
+  const [allowedProjects, setAllowedProjects] = useState<ProjectItem[]>([]);
+  const [loadingProjects, setLoadingProjects] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/me/entitlements")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((ent) => {
+        if (!ent || (!ent.isAdmin && !ent.hasActiveSubscription)) {
+          setAllowedProjects([]);
+          return;
+        }
+        const extraTools: string[] = Array.isArray(ent.extraTools) ? ent.extraTools : [];
+        if (ent.isAdmin || extraTools.includes("source_code_all")) {
+          setAllowedProjects(ALL_PROJECTS);
+        } else if (ent.legacyTierFallback) {
+          setAllowedProjects(
+            ALL_PROJECTS.filter((p) => ent.tier === "premium" || p.requiredTier === "standard")
+          );
+        } else {
+          setAllowedProjects([]);
+        }
+      })
+      .catch(() => setAllowedProjects([]))
+      .finally(() => setLoadingProjects(false));
+  }, []);
 
   const categories = [
     { id: "all", name: "ทั้งหมด" },
@@ -161,7 +186,7 @@ export default function ProjectsPage() {
     { id: "web-app", name: "Web Application" },
   ];
 
-  const filteredProjects = ALL_PROJECTS.filter((proj) => {
+  const filteredProjects = allowedProjects.filter((proj) => {
     const matchQuery =
       proj.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       proj.description.toLowerCase().includes(searchQuery.toLowerCase()) ||

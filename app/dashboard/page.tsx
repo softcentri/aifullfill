@@ -63,6 +63,8 @@ export default function MemberDashboardPage() {
   const [paymentOrders, setPaymentOrders] = useState<any[]>([]);
   const [myCourses, setMyCourses] = useState<any[]>([]);
   const [myAttachments, setMyAttachments] = useState<any[]>([]);
+  const [entitlements, setEntitlements] = useState<any>(null);
+  const [allowedApps, setAllowedApps] = useState<any[]>([]);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profileNameInput, setProfileNameInput] = useState("");
   const [isSavingProfile, setIsSavingProfile] = useState(false);
@@ -128,13 +130,14 @@ export default function MemberDashboardPage() {
         setPaymentOrders(pOrders);
       }
 
-      // 2.6 ดึงรายการคอร์ส + ความก้าวหน้าการเรียน + ไฟล์แนบซอร์สโค้ด + ใบประกาศนียบัตร + สิทธิ์ Package
+      // 2.6 ดึงรายการคอร์ส + ความก้าวหน้าการเรียน + ไฟล์แนบซอร์สโค้ด + ใบประกาศนียบัตร + สิทธิ์ Package + Apps
       const [
         { data: dbCourses },
         { data: progressRows },
         { data: attRows },
         { data: certRows },
         entRes,
+        appsRes,
       ] = await Promise.all([
         supabase
           .from("courses")
@@ -155,9 +158,28 @@ export default function MemberDashboardPage() {
           .select("course_id, certificate_code")
           .eq("user_id", user.id),
         fetch("/api/me/entitlements"),
+        fetch("/api/admin/apps"),
       ]);
 
       const ent = entRes.ok ? await entRes.json() : null;
+      setEntitlements(ent);
+      const appsData = appsRes.ok ? await appsRes.json() : { apps: [] };
+      const allDbApps = Array.isArray(appsData.apps) ? appsData.apps : [];
+
+      if (ent?.isAdmin || ent?.includeAllApps) {
+        setAllowedApps(allDbApps);
+      } else if (ent?.hasActiveSubscription) {
+        if (ent.legacyTierFallback) {
+          setAllowedApps(
+            allDbApps.filter((a: any) => ent.tier === "premium" || a.required_tier === "standard")
+          );
+        } else {
+          const allowedSlugSet = new Set<string>(ent.allowedAppSlugs || []);
+          setAllowedApps(allDbApps.filter((a: any) => allowedSlugSet.has(a.slug)));
+        }
+      } else {
+        setAllowedApps([]);
+      }
       const canShowAllCourses = Boolean(ent?.isAdmin || ent?.includeAllCourses);
       const allowedCourseIdSet = new Set<string>(ent?.allowedCourseIds || []);
 
@@ -321,35 +343,37 @@ export default function MemberDashboardPage() {
     }
   };
 
-  const mcpServers: McpServerItem[] = [
-    {
-      id: "mcp-1",
-      slug: "classroom-toolkit",
-      name: "Classroom Toolkit MCP Server",
-      description: "เชื่อมโยงฐานข้อมูลการเรียนการสอน, คลังความรู้ และสิทธิ์นักเรียนเข้ากับ Claude Desktop",
-      version: "v1.2.0",
-      status: "licensed",
-      requiredTier: "premium",
-    },
-    {
-      id: "mcp-2",
-      slug: "seo-article-writer",
-      name: "SEO Auto-Research & Schema MCP",
-      description: "เอเจนต์ดึงข้อมูลเทรนด์ Google Search และสร้าง JSON-LD Schema อัตโนมัติ",
-      version: "v1.0.4",
-      status: "licensed",
-      requiredTier: "standard",
-    },
-    {
-      id: "mcp-3",
-      slug: "n8n-bridge-agent",
-      name: "n8n Workflow Execution Bridge",
-      description: "สั่งรันและตรวจสอบการทำงานของ n8n workflows ผ่านข้อความแชทใน Cursor / Claude",
-      version: "v2.0.1",
-      status: "licensed",
-      requiredTier: "premium",
-    },
-  ];
+  const mcpServers: McpServerItem[] = allowedApps.map((a: any) => ({
+    id: a.id,
+    slug: a.slug,
+    name: a.name,
+    description: a.description || "",
+    version: a.min_version || "v1.0.0",
+    status: "licensed",
+    requiredTier: a.required_tier || "standard",
+  }));
+
+  const hasSourceCodeAccess = Boolean(
+    entitlements?.isAdmin ||
+      (entitlements?.hasActiveSubscription &&
+        Array.isArray(entitlements?.extraTools) &&
+        entitlements.extraTools.includes("source_code_all"))
+  );
+  const hasMcpAccess = Boolean(
+    entitlements?.isAdmin ||
+      (entitlements?.hasActiveSubscription &&
+        (allowedApps.length > 0 ||
+          (Array.isArray(entitlements?.extraTools) &&
+            entitlements.extraTools.includes("mcp_server"))))
+  );
+  const hasAnyToolsAccess = Boolean(
+    entitlements?.isAdmin ||
+      (entitlements?.hasActiveSubscription &&
+        (allowedApps.length > 0 ||
+          (Array.isArray(entitlements?.extraTools) &&
+            (entitlements.extraTools.includes("ai_gems_basic") ||
+              entitlements.extraTools.includes("ai_gems_pro")))))
+  );
 
   const claudeConfigSnippet = `{
   "mcpServers": {
@@ -379,7 +403,9 @@ export default function MemberDashboardPage() {
   }
 
   // กำหนดป้ายสิทธิ์
-  const userTierName = subscription ? subscription.tier.toUpperCase() : "STANDARD PREVIEW";
+  const userTierName =
+    entitlements?.package?.name ||
+    (subscription ? subscription.tier.toUpperCase() : "FREE / ไม่มีแพ็กเกจ");
   const userIntervalName = subscription
     ? subscription.interval === "lifetime"
       ? "ตลอดชีพ (LIFETIME)"
@@ -451,11 +477,11 @@ export default function MemberDashboardPage() {
 
             <div className="grid grid-cols-3 gap-2 pt-6 mt-4 border-t border-slate-800 text-center">
               <div className="p-2 rounded-xl bg-slate-950/70 border border-slate-800/80">
-                <div className="text-lg font-bold text-white">{myCourses.length || 9}</div>
+                <div className="text-lg font-bold text-white">{myCourses.length}</div>
                 <div className="text-[10px] text-slate-400">คอร์สเรียน</div>
               </div>
               <div className="p-2 rounded-xl bg-slate-950/70 border border-slate-800/80">
-                <div className="text-lg font-bold text-brand-emerald">{myAttachments.length || 9}</div>
+                <div className="text-lg font-bold text-brand-emerald">{myAttachments.length}</div>
                 <div className="text-[10px] text-slate-400">ซอร์สโค้ด</div>
               </div>
               <div className="p-2 rounded-xl bg-slate-950/70 border border-slate-800/80">
@@ -721,35 +747,41 @@ export default function MemberDashboardPage() {
               )}
             </div>
 
-            {/* ตาราง MCP Tools & Servers ที่เชื่อมต่อ */}
+            {/* ตาราง Apps & MCP Servers ที่เชื่อมต่อตามแพ็กเกจ */}
             <div className="bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-800 shadow-sm space-y-4 tactile-card">
               <h4 className="font-bold text-base text-white flex items-center gap-2">
                 <Wrench className="w-4 h-4 text-teal-400" />
-                <span>MCP Servers ที่ได้รับอนุญาตให้เข้าถึง (Licensed MCP Tools)</span>
+                <span>App & MCP Servers ที่ได้รับสิทธิ์ในแพ็กเกจของคุณ ({mcpServers.length})</span>
               </h4>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                {mcpServers.map((mcp) => (
-                  <div
-                    key={mcp.id}
-                    className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-brand-emerald/40 transition-colors flex items-start justify-between gap-3"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs text-white">{mcp.name}</span>
-                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                          {mcp.version}
-                        </span>
+              {mcpServers.length === 0 ? (
+                <div className="p-6 rounded-2xl bg-slate-950/60 border border-slate-800 text-center text-xs text-slate-400">
+                  แพ็กเกจของคุณยังไม่มี App หรือ MCP Server ที่เปิดใช้งาน
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                  {mcpServers.map((mcp) => (
+                    <div
+                      key={mcp.id}
+                      className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-brand-emerald/40 transition-colors flex items-start justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-xs text-white">{mcp.name}</span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                            {mcp.version}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 leading-relaxed">{mcp.description}</p>
                       </div>
-                      <p className="text-[11px] text-slate-400 leading-relaxed">{mcp.description}</p>
-                    </div>
 
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/30 flex-shrink-0 flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> สิทธิ์ใช้งาน
-                    </span>
-                  </div>
-                ))}
-              </div>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/30 flex-shrink-0 flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3" /> สิทธิ์ใช้งาน
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
           </div>
@@ -761,60 +793,70 @@ export default function MemberDashboardPage() {
         {activeTab === "overview" && (
           <div className="space-y-8 animate-in fade-in duration-200">
             
-            {/* Quick Actions */}
+            {/* Quick Actions (แสดงเฉพาะสิทธิ์ที่มีใน Package) */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <Link href="/courses" className="bg-slate-900 p-4 rounded-2xl border border-slate-800 shadow-sm hover:shadow hover:border-brand-emerald transition-all text-center group tactile-card">
-                <div className="w-10 h-10 rounded-xl bg-brand-emerald/15 text-brand-emerald flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition-transform">
-                  <BookOpen className="w-5 h-5" />
-                </div>
-                <div className="font-bold text-xs text-white">คอร์สของฉัน</div>
-                <div className="text-[10px] text-slate-400 mt-0.5">เข้าเรียนต่อ</div>
-              </Link>
+              {myCourses.length > 0 && (
+                <Link href="/courses" className="bg-slate-900 p-4 rounded-2xl border border-slate-800 shadow-sm hover:shadow hover:border-brand-emerald transition-all text-center group tactile-card">
+                  <div className="w-10 h-10 rounded-xl bg-brand-emerald/15 text-brand-emerald flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition-transform">
+                    <BookOpen className="w-5 h-5" />
+                  </div>
+                  <div className="font-bold text-xs text-white">คอร์สของฉัน ({myCourses.length})</div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">เข้าเรียนต่อ</div>
+                </Link>
+              )}
 
-              <Link href="/projects" className="bg-slate-900 p-4 rounded-2xl border border-slate-800 shadow-sm hover:shadow hover:border-brand-emerald transition-all text-center group tactile-card">
-                <div className="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition-transform">
-                  <Code2 className="w-5 h-5" />
-                </div>
-                <div className="font-bold text-xs text-white">ซอร์สโค้ด</div>
-                <div className="text-[10px] text-slate-400 mt-0.5">ดาวน์โหลดโค้ด</div>
-              </Link>
+              {hasSourceCodeAccess && (
+                <Link href="/projects" className="bg-slate-900 p-4 rounded-2xl border border-slate-800 shadow-sm hover:shadow hover:border-brand-emerald transition-all text-center group tactile-card">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition-transform">
+                    <Code2 className="w-5 h-5" />
+                  </div>
+                  <div className="font-bold text-xs text-white">ซอร์สโค้ด</div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">ดาวน์โหลดโค้ด</div>
+                </Link>
+              )}
 
-              <button onClick={() => setActiveTab("mcp-keys")} className="bg-slate-900 p-4 rounded-2xl border border-slate-800 shadow-sm hover:shadow hover:border-brand-emerald transition-all text-center group tactile-card">
-                <div className="w-10 h-10 rounded-xl bg-brand-orange/15 text-brand-orange flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition-transform">
-                  <KeyRound className="w-5 h-5" />
-                </div>
-                <div className="font-bold text-xs text-white">MCP License</div>
-                <div className="text-[10px] text-slate-400 mt-0.5">จัดการ API Key</div>
-              </button>
+              {hasMcpAccess && (
+                <button onClick={() => setActiveTab("mcp-keys")} className="bg-slate-900 p-4 rounded-2xl border border-slate-800 shadow-sm hover:shadow hover:border-brand-emerald transition-all text-center group tactile-card">
+                  <div className="w-10 h-10 rounded-xl bg-brand-orange/15 text-brand-orange flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition-transform">
+                    <KeyRound className="w-5 h-5" />
+                  </div>
+                  <div className="font-bold text-xs text-white">API Key & License</div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">จัดการ API Key</div>
+                </button>
+              )}
 
-              <Link href="/tools" className="bg-slate-900 p-4 rounded-2xl border border-slate-800 shadow-sm hover:shadow hover:border-brand-emerald transition-all text-center group tactile-card">
-                <div className="w-10 h-10 rounded-xl bg-teal-500/15 text-teal-400 flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition-transform">
-                  <Wrench className="w-5 h-5" />
-                </div>
-                <div className="font-bold text-xs text-white">เครื่องมือ AI</div>
-                <div className="text-[10px] text-slate-400 mt-0.5">AI Gems & Apps</div>
-              </Link>
+              {hasAnyToolsAccess && (
+                <Link href="/tools" className="bg-slate-900 p-4 rounded-2xl border border-slate-800 shadow-sm hover:shadow hover:border-brand-emerald transition-all text-center group tactile-card">
+                  <div className="w-10 h-10 rounded-xl bg-teal-500/15 text-teal-400 flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition-transform">
+                    <Wrench className="w-5 h-5" />
+                  </div>
+                  <div className="font-bold text-xs text-white">โปรแกรม & เครื่องมือ AI</div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">เปิดใช้งานตามสิทธิ์</div>
+                </Link>
+              )}
             </div>
 
-            {/* Bottom Row: Onboarding Video Banner */}
-            <div className="bg-gradient-to-r from-slate-900 to-brand-slate text-white rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6 border border-slate-800">
-              <div className="space-y-2">
-                <div className="inline-flex items-center gap-1.5 text-xs text-brand-emerald font-bold uppercase tracking-wider">
+            {/* Bottom Row: Onboarding Video Banner (แสดงเมื่อมีคอร์สในแพ็กเกจเท่านั้น) */}
+            {myCourses.length > 0 && (
+              <div className="bg-gradient-to-r from-slate-900 to-brand-slate text-white rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6 border border-slate-800">
+                <div className="space-y-2">
+                  <div className="inline-flex items-center gap-1.5 text-xs text-brand-emerald font-bold uppercase tracking-wider">
+                    <PlayCircle className="w-4 h-4" />
+                    <span>เริ่มต้นใช้งานแพ็กเกจของคุณ</span>
+                  </div>
+                  <h3 className="text-xl font-bold">{myCourses[0].title}</h3>
+                  <p className="text-xs text-slate-300 font-light">เข้าสู่บทเรียนแรกในแพ็กเกจของคุณได้ทันที</p>
+                </div>
+
+                <Link
+                  href={`/courses/${myCourses[0].slug}`}
+                  className="px-6 py-3 rounded-2xl text-xs font-bold text-slate-950 bg-brand-emerald hover:bg-brand-emerald-dark transition-colors flex items-center gap-2 flex-shrink-0 shadow-lg shadow-brand-emerald/20"
+                >
                   <PlayCircle className="w-4 h-4" />
-                  <span>มาใหม่? พาทัวร์ระบบบุฟเฟต์</span>
-                </div>
-                <h3 className="text-xl font-bold">วิดีโอแนะนำวิธีใช้ระบบบุฟเฟต์ คลังโค้ด และการเชื่อม MCP</h3>
-                <p className="text-xs text-slate-300 font-light">เริ่มต้นใช้งานระบบ เชื่อมต่อคีย์ และเริ่มเรียนรู้อย่างคุ้มค่าที่สุดใน 5 นาที</p>
+                  <span>เริ่มเรียนคอร์สแรก</span>
+                </Link>
               </div>
-
-              <Link
-                href="/courses/course-101-ai-ebook-masterclass"
-                className="px-6 py-3 rounded-2xl text-xs font-bold text-slate-950 bg-brand-emerald hover:bg-brand-emerald-dark transition-colors flex items-center gap-2 flex-shrink-0 shadow-lg shadow-brand-emerald/20"
-              >
-                <PlayCircle className="w-4 h-4" />
-                <span>เริ่มเรียนคอร์สแรก</span>
-              </Link>
-            </div>
+            )}
 
             {/* สถานะการแจ้งโอนเงินและตรวจสลิป (ถ้ามี) */}
             {paymentOrders.length > 0 && (
@@ -887,6 +929,21 @@ export default function MemberDashboardPage() {
               </Link>
             </div>
 
+            {myCourses.length === 0 ? (
+              <div className="bg-slate-900 rounded-3xl p-8 border border-slate-800 text-center space-y-3 tactile-card">
+                <BookOpen className="w-10 h-10 text-slate-500 mx-auto" />
+                <h4 className="font-bold text-sm text-white">ยังไม่มีคอร์สเรียนในสิทธิ์แพ็กเกจของคุณ</h4>
+                <p className="text-xs text-slate-400 max-w-md mx-auto">
+                  แพ็กเกจปัจจุบันของคุณไม่ได้รวมคอร์สเรียน หากต้องการเรียนคอร์สเพิ่มเติม สามารถอัปเกรดแพ็กเกจได้
+                </p>
+                <Link
+                  href="/pricing"
+                  className="inline-block px-5 py-2.5 rounded-xl text-xs font-bold bg-brand-orange text-white hover:bg-brand-orange-hover"
+                >
+                  ดูแพ็กเกจที่มีคอร์สเรียน →
+                </Link>
+              </div>
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {myCourses.map((course) => {
                 const isPremiumCourse = course.required_tier === "premium";
@@ -957,6 +1014,7 @@ export default function MemberDashboardPage() {
                 );
               })}
             </div>
+            )}
           </div>
         )}
 
@@ -970,27 +1028,46 @@ export default function MemberDashboardPage() {
                 <h3 className="text-lg font-extrabold text-white">คลังซอร์สโค้ด & ไฟล์ประกอบบทเรียน</h3>
                 <p className="text-xs text-slate-400">ดาวน์โหลดซอร์สโค้ดโปรเจกต์และไฟล์แนบทั้งหมดตามสิทธิ์แพ็กเกจของคุณ</p>
               </div>
-              <Link
-                href="/projects"
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-500 self-start sm:self-auto"
-              >
-                ไปที่คลังโปรเจกต์ทั้งหมด →
-              </Link>
+              {hasSourceCodeAccess && (
+                <Link
+                  href="/projects"
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-500 self-start sm:self-auto"
+                >
+                  ไปที่คลังโปรเจกต์ทั้งหมด →
+                </Link>
+              )}
             </div>
 
             {myAttachments.length === 0 ? (
               <div className="bg-slate-900 rounded-3xl p-8 border border-slate-800 text-center space-y-3 tactile-card">
                 <Code2 className="w-10 h-10 text-indigo-400 mx-auto" />
-                <h4 className="font-bold text-sm text-white">สำรวจคลังซอร์สโค้ดพร้อมรัน 9+ โปรเจกต์หลัก</h4>
-                <p className="text-xs text-slate-400 max-w-md mx-auto">
-                  คุณสามารถเลือกดาวน์โหลดซอร์สโค้ดระบบบอท LINE, Chrome Extension, Web App และ MCP Server ได้ที่หน้าคลังโค้ด
-                </p>
-                <Link
-                  href="/projects"
-                  className="inline-block px-5 py-2.5 rounded-xl text-xs font-bold bg-brand-orange text-white hover:bg-brand-orange-hover"
-                >
-                  เปิดดูคลังซอร์สโค้ดทั้งหมด →
-                </Link>
+                {hasSourceCodeAccess ? (
+                  <>
+                    <h4 className="font-bold text-sm text-white">คลังซอร์สโค้ดพร้อมใช้งานตามสิทธิ์แพ็กเกจ</h4>
+                    <p className="text-xs text-slate-400 max-w-md mx-auto">
+                      คุณสามารถเลือกดาวน์โหลดซอร์สโค้ดโปรเจกต์และไฟล์ประกอบได้ที่หน้าคลังโค้ด
+                    </p>
+                    <Link
+                      href="/projects"
+                      className="inline-block px-5 py-2.5 rounded-xl text-xs font-bold bg-brand-orange text-white hover:bg-brand-orange-hover"
+                    >
+                      เปิดดูคลังซอร์สโค้ดทั้งหมด →
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <h4 className="font-bold text-sm text-white">ยังไม่มีคลังซอร์สโค้ดในสิทธิ์แพ็กเกจของคุณ</h4>
+                    <p className="text-xs text-slate-400 max-w-md mx-auto">
+                      แพ็กเกจปัจจุบันของคุณไม่ได้รวมสิทธิ์ดาวน์โหลดคลังซอร์สโค้ด
+                    </p>
+                    <Link
+                      href="/pricing"
+                      className="inline-block px-5 py-2.5 rounded-xl text-xs font-bold bg-brand-orange text-white hover:bg-brand-orange-hover"
+                    >
+                      อัปเกรดแพ็กเกจ →
+                    </Link>
+                  </>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
