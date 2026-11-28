@@ -69,7 +69,7 @@ export default function MemberDashboardPage() {
   const [profileNameInput, setProfileNameInput] = useState("");
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<"overview" | "mcp-keys" | "my-courses" | "my-projects">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "mcp-keys" | "my-courses" | "my-projects" | "my-tools">("overview");
 
   // State สำหรับ API Keys
   const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>([]);
@@ -602,6 +602,21 @@ export default function MemberDashboardPage() {
             <Code2 className="w-4 h-4 text-indigo-400" />
             <span>คลังโค้ด & ดาวน์โหลด</span>
           </button>
+
+          <button
+            onClick={() => setActiveTab("my-tools")}
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-2 ${
+              activeTab === "my-tools"
+                ? "bg-slate-800 text-white shadow-sm"
+                : "text-slate-400 hover:bg-slate-800/60 hover:text-white"
+            }`}
+          >
+            <Wrench className="w-4 h-4 text-teal-400" />
+            <span>เครื่องมือ & App ของฉัน</span>
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-700 text-slate-200 font-mono">
+              {allowedApps.length}
+            </span>
+          </button>
         </div>
 
 
@@ -1092,6 +1107,124 @@ export default function MemberDashboardPage() {
                     </a>
                   </div>
                 ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* =========================================================================
+            7. TAB CONTENT: MY TOOLS & APPS (เครื่องมือและโปรแกรมตามสิทธิ์ Package)
+        ========================================================================= */}
+        {activeTab === "my-tools" && (
+          <div className="space-y-6 animate-in fade-in duration-200">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-white">โปรแกรม & เครื่องมือ AI ในแพ็กเกจของคุณ</h3>
+                <p className="text-xs text-slate-400">
+                  แสดงเฉพาะโปรแกรมสำเร็จรูป, แอปออนไลน์ และเครื่องมือที่แพ็กเกจของคุณได้รับสิทธิ์ใช้งาน
+                </p>
+              </div>
+              <Link
+                href="/tools"
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 text-white hover:bg-teal-500 self-start sm:self-auto"
+              >
+                เปิดหน้าศูนย์รวมเครื่องมือ →
+              </Link>
+            </div>
+
+            {allowedApps.length === 0 && (!entitlements?.extraTools || entitlements.extraTools.length === 0) ? (
+              <div className="bg-slate-900 rounded-3xl p-8 border border-slate-800 text-center space-y-3 tactile-card">
+                <Wrench className="w-10 h-10 text-teal-400 mx-auto" />
+                <h4 className="font-bold text-sm text-white">ยังไม่มีโปรแกรมหรือเครื่องมือในสิทธิ์แพ็กเกจของคุณ</h4>
+                <p className="text-xs text-slate-400 max-w-md mx-auto">
+                  แพ็กเกจปัจจุบันของคุณไม่ได้รวมสิทธิ์โปรแกรมหรือเครื่องมือเสริม
+                </p>
+                <Link
+                  href="/pricing"
+                  className="inline-block px-5 py-2.5 rounded-xl text-xs font-bold bg-brand-orange text-white hover:bg-brand-orange-hover"
+                >
+                  ดูแพ็กเกจทั้งหมด →
+                </Link>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {allowedApps.map((app: any) => {
+                  const links = Array.isArray(app.download_links)
+                    ? app.download_links.filter((l: any) => l?.url && l.url !== "#")
+                    : [];
+                  const primaryUrl = app.download_url && app.download_url !== "#" ? app.download_url : links[0]?.url;
+
+                  return (
+                    <div
+                      key={app.id}
+                      className="bg-slate-900 rounded-2xl p-5 border border-slate-800 flex flex-col justify-between space-y-4 tactile-card"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase bg-teal-500/15 text-teal-300 border border-teal-500/30">
+                            {app.app_type === "web" ? "Cloud Web App" : app.os || "Desktop App"}
+                          </span>
+                          <span className="text-[10px] font-mono text-slate-400">
+                            {app.min_version || "v1.0.0"}
+                          </span>
+                        </div>
+                        <h4 className="font-bold text-sm text-white">{app.name}</h4>
+                        <p className="text-xs text-slate-400 leading-relaxed line-clamp-3">
+                          {app.description}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-800">
+                        {app.app_type === "web" && primaryUrl ? (
+                          <a
+                            href={primaryUrl}
+                            className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition-colors"
+                          >
+                            เปิดใช้งาน App →
+                          </a>
+                        ) : links.length > 0 ? (
+                          links.map((dl: any, idx: number) => (
+                            <a
+                              key={idx}
+                              href={dl.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-emerald hover:bg-emerald-400 text-slate-950 transition-colors"
+                            >
+                              ดาวน์โหลด ({dl.os || dl.label})
+                            </a>
+                          ))
+                        ) : primaryUrl ? (
+                          <a
+                            href={primaryUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-emerald hover:bg-emerald-400 text-slate-950 transition-colors"
+                          >
+                            ดาวน์โหลดโปรแกรม
+                          </a>
+                        ) : (
+                          <Link
+                            href="/tools"
+                            className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white transition-colors"
+                          >
+                            ดูรายละเอียดในหน้าเครื่องมือ →
+                          </Link>
+                        )}
+
+                        {app.app_type !== "web" && (
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("mcp-keys")}
+                            className="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+                          >
+                            ดู API Key
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
