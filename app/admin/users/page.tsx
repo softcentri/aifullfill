@@ -80,6 +80,8 @@ function UsersManager() {
     is_active: boolean;
   }>>([]);
   const [subModalUser, setSubModalUser] = useState<UserItem | null>(null);
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [isBulkSubModal, setIsBulkSubModal] = useState(false);
   const [selectedPackageId, setSelectedPackageId] = useState<string>("");
   const [selectedTier, setSelectedTier] = useState<"standard" | "premium">("premium");
   const [selectedInterval, setSelectedInterval] = useState<"monthly" | "yearly" | "lifetime">("lifetime");
@@ -246,10 +248,10 @@ function UsersManager() {
     }
   };
 
-  // บันทึก Subscription
+  // บันทึก Subscription (รองรับทั้งรายคนและเลือกหลายคนพร้อมกัน)
   const handleSaveSubscription = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!subModalUser) return;
+    if (!subModalUser && (!isBulkSubModal || selectedUserIds.length === 0)) return;
     setIsSubmittingSub(true);
 
     try {
@@ -257,7 +259,9 @@ function UsersManager() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          targetUserId: subModalUser.user_id,
+          ...(isBulkSubModal
+            ? { targetUserIds: selectedUserIds }
+            : { targetUserId: subModalUser!.user_id }),
           packageId: selectedPackageId || null,
           tier: selectedTier,
           interval: selectedInterval,
@@ -271,6 +275,8 @@ function UsersManager() {
       if (res.ok) {
         showAlert("success", data.message);
         setSubModalUser(null);
+        setIsBulkSubModal(false);
+        if (isBulkSubModal) setSelectedUserIds([]);
         fetchUsers();
       } else {
         showAlert("error", data.error || "เกิดข้อผิดพลาด");
@@ -434,9 +440,39 @@ function UsersManager() {
         </div>
       </div>
 
-      {/* Users Count Summary */}
-      <div className="text-xs text-slate-400 font-medium px-1">
-        พบสมาชิกทั้งหมด <strong className="text-white">{filteredUsers.length}</strong> บัญชี (จาก {users.length} บัญชีในระบบ)
+      {/* Users Count Summary & Bulk Action Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
+        <div className="text-xs text-slate-400 font-medium">
+          พบสมาชิกทั้งหมด <strong className="text-white">{filteredUsers.length}</strong> บัญชี (จาก {users.length} บัญชีในระบบ)
+        </div>
+
+        {selectedUserIds.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 bg-brand-orange/15 border border-brand-orange/40 px-3.5 py-2 rounded-2xl animate-in fade-in">
+            <span className="text-xs font-bold text-brand-orange">
+              เลือกอยู่ {selectedUserIds.length} คน
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setSubModalUser(null);
+                setIsBulkSubModal(true);
+                setSelectedPackageId(packagesList[0]?.id || "");
+                setCustomExpiresAt("");
+              }}
+              className="px-3.5 py-1.5 rounded-xl bg-brand-orange hover:bg-brand-orange-hover text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all"
+            >
+              <Crown className="w-3.5 h-3.5" />
+              <span>กำหนดแพ็กเกจทีเดียว ({selectedUserIds.length} คน)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedUserIds([])}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+            >
+              ล้างที่เลือก
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Users Table / List */}
@@ -445,6 +481,26 @@ function UsersManager() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-850/70 border-b border-slate-800 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                <th className="py-3.5 pl-4 pr-2 w-10">
+                  <input
+                    type="checkbox"
+                    aria-label="เลือกสมาชิกทั้งหมดที่แสดง"
+                    checked={
+                      filteredUsers.length > 0 &&
+                      filteredUsers.every((u) => selectedUserIds.includes(u.user_id))
+                    }
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        const visibleIds = filteredUsers.map((u) => u.user_id);
+                        setSelectedUserIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+                      } else {
+                        const visibleSet = new Set(filteredUsers.map((u) => u.user_id));
+                        setSelectedUserIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+                      }
+                    }}
+                    className="rounded border-slate-700 bg-slate-950 text-brand-orange cursor-pointer"
+                  />
+                </th>
                 <th className="py-3.5 px-4">สมาชิก</th>
                 <th className="py-3.5 px-4">บทบาท (Role)</th>
                 <th className="py-3.5 px-4">แพ็กเกจ & อายุการใช้งาน</th>
@@ -455,7 +511,7 @@ function UsersManager() {
             <tbody className="divide-y divide-slate-800 text-xs">
               {filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-500">
+                  <td colSpan={6} className="py-12 text-center text-slate-500">
                     {loading ? "กำลังโหลดข้อมูลสมาชิก..." : "ไม่พบสมาชิกตามเงื่อนไขที่ค้นหา"}
                   </td>
                 </tr>
@@ -464,9 +520,30 @@ function UsersManager() {
                   const isBuffet = u.subscription?.tier === "premium" && u.subscription?.status === "active";
                   const isStandard = u.subscription?.tier === "standard" && u.subscription?.status === "active";
                   const isLifetime = u.subscription?.interval === "lifetime" || u.subscription?.current_period_end?.startsWith("2099");
+                  const isChecked = selectedUserIds.includes(u.user_id);
 
                   return (
-                    <tr key={u.id} className="hover:bg-slate-850/40 transition-colors">
+                    <tr
+                      key={u.id}
+                      className={`transition-colors ${
+                        isChecked ? "bg-brand-orange/5" : "hover:bg-slate-850/40"
+                      }`}
+                    >
+                      {/* Checkbox */}
+                      <td className="py-4 pl-4 pr-2">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedUserIds((prev) => [...prev, u.user_id]);
+                            } else {
+                              setSelectedUserIds((prev) => prev.filter((id) => id !== u.user_id));
+                            }
+                          }}
+                          className="rounded border-slate-700 bg-slate-950 text-brand-orange cursor-pointer"
+                        />
+                      </td>
                       {/* Name & Email */}
                       <td className="py-4 px-4">
                         <div className="flex items-center gap-3">
@@ -642,28 +719,44 @@ function UsersManager() {
       </div>
 
       {/* ========================================================================= */}
-      {/* Modal 1: ปรับสิทธิ์สมาชิก (Subscription Modal) */}
+      {/* Modal 1: ปรับสิทธิ์สมาชิก (Subscription Modal - รายคน & หลายคน) */}
       {/* ========================================================================= */}
-      {subModalUser && (
+      {(subModalUser || isBulkSubModal) && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-5 shadow-2xl animate-in zoom-in-95">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <Crown className="w-5 h-5 text-brand-orange" />
-                <h3 className="font-bold text-white text-base">ปรับสิทธิ์แพ็กเกจสมาชิก</h3>
+                <h3 className="font-bold text-white text-base">
+                  {isBulkSubModal
+                    ? `กำหนดแพ็กเกจสมาชิก (${selectedUserIds.length} คน)`
+                    : "ปรับสิทธิ์แพ็กเกจสมาชิก"}
+                </h3>
               </div>
               <button
-                onClick={() => setSubModalUser(null)}
+                onClick={() => {
+                  setSubModalUser(null);
+                  setIsBulkSubModal(false);
+                }}
                 className="p-1 text-slate-400 hover:text-white rounded-lg"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="text-xs text-slate-400 bg-slate-950 p-3 rounded-2xl border border-slate-800 space-y-1">
-              <div>สมาชิก: <strong className="text-white">{subModalUser.full_name}</strong></div>
-              <div>อีเมล: <strong className="text-brand-orange">{subModalUser.email}</strong></div>
-            </div>
+            {isBulkSubModal ? (
+              <div className="text-xs text-slate-300 bg-brand-orange/10 p-3 rounded-2xl border border-brand-orange/30">
+                กำลังกำหนดแพ็กเกจให้สมาชิกที่เลือกทั้งหมด{" "}
+                <strong className="text-brand-orange">{selectedUserIds.length} บัญชี</strong> พร้อมกัน
+              </div>
+            ) : (
+              subModalUser && (
+                <div className="text-xs text-slate-400 bg-slate-950 p-3 rounded-2xl border border-slate-800 space-y-1">
+                  <div>สมาชิก: <strong className="text-white">{subModalUser.full_name}</strong></div>
+                  <div>อีเมล: <strong className="text-brand-orange">{subModalUser.email}</strong></div>
+                </div>
+              )
+            )}
 
             <form onSubmit={handleSaveSubscription} className="space-y-4 text-xs">
               {/* เลือกจาก Package ที่สร้างไว้ */}
@@ -789,7 +882,10 @@ function UsersManager() {
               <div className="pt-3 flex gap-2">
                 <button
                   type="button"
-                  onClick={() => setSubModalUser(null)}
+                  onClick={() => {
+                    setSubModalUser(null);
+                    setIsBulkSubModal(false);
+                  }}
                   className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold"
                 >
                   ยกเลิก

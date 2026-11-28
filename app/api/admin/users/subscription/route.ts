@@ -13,6 +13,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const {
       targetUserId,
+      targetUserIds,
       packageId,
       tier,
       status,
@@ -22,9 +23,15 @@ export async function POST(request: Request) {
       customExpiresAt,
     } = body;
 
-    if (!targetUserId || (!tier && !packageId)) {
+    const userIds: string[] = Array.isArray(targetUserIds) && targetUserIds.length > 0
+      ? Array.from(new Set(targetUserIds.filter(Boolean)))
+      : targetUserId
+      ? [targetUserId]
+      : [];
+
+    if (userIds.length === 0 || (!tier && !packageId)) {
       return NextResponse.json(
-        { error: "ต้องระบุ targetUserId และ packageId หรือ tier" },
+        { error: "ต้องระบุสมาชิกที่ต้องการปรับสิทธิ์ และ packageId หรือ tier" },
         { status: 400 }
       );
     }
@@ -81,51 +88,73 @@ export async function POST(request: Request) {
       }
     }
 
-    // ตรวจสอบว่ามี subscription เดิมอยู่แล้วหรือไม่
-    const { data: existingSub } = await supabase
-      .from("user_subscriptions")
-      .select("id")
-      .eq("user_id", targetUserId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const nowIso = new Date().toISOString();
+    const periodEndIso = periodEnd.toISOString();
+    const finalStatus = status || "active";
 
-    if (existingSub) {
+    // ดึง subscription เดิมของสมาชิกทั้งหมดที่เลือกในครั้งเดียว
+    const { data: existingSubs, error: fetchErr } = await supabase
+      .from("user_subscriptions")
+      .select("id, user_id")
+      .in("user_id", userIds)
+      .order("created_at", { ascending: false });
+
+    if (fetchErr) throw fetchErr;
+
+    const latestSubByUser = new Map<string, string>();
+    for (const row of existingSubs || []) {
+      if (!latestSubByUser.has(row.user_id)) {
+        latestSubByUser.set(row.user_id, row.id);
+      }
+    }
+
+    const subIdsToUpdate = Array.from(latestSubByUser.values());
+    const userIdsToInsert = userIds.filter((uid) => !latestSubByUser.has(uid));
+
+    if (subIdsToUpdate.length > 0) {
       const { error: updateErr } = await supabase
         .from("user_subscriptions")
         .update({
           package_id: finalPackageId,
           tier: finalTier,
-          status: status || "active",
+          status: finalStatus,
           interval: finalInterval,
-          current_period_end: periodEnd.toISOString(),
-          updated_at: new Date().toISOString(),
+          current_period_end: periodEndIso,
+          updated_at: nowIso,
         })
-        .eq("id", existingSub.id);
+        .in("id", subIdsToUpdate);
 
       if (updateErr) throw updateErr;
-    } else {
+    }
+
+    if (userIdsToInsert.length > 0) {
+      const insertRows = userIdsToInsert.map((uid) => ({
+        user_id: uid,
+        package_id: finalPackageId,
+        tier: finalTier,
+        status: finalStatus,
+        interval: finalInterval,
+        current_period_end: periodEndIso,
+      }));
       const { error: insertErr } = await supabase
         .from("user_subscriptions")
-        .insert({
-          user_id: targetUserId,
-          package_id: finalPackageId,
-          tier: finalTier,
-          status: status || "active",
-          interval: finalInterval,
-          current_period_end: periodEnd.toISOString(),
-        });
+        .insert(insertRows);
 
       if (insertErr) throw insertErr;
     }
 
+    const expiryLabel =
+      periodEnd.getFullYear() >= 2099
+        ? "ตลอดชีพ"
+        : periodEnd.toLocaleDateString("th-TH");
+
     return NextResponse.json({
       success: true,
-      message: `อัปเดตสิทธิ์แพ็กเกจ "${packageName}" สำเร็จ (หมดอายุ: ${
-        periodEnd.getFullYear() >= 2099
-          ? "ตลอดชีพ"
-          : periodEnd.toLocaleDateString("th-TH")
-      })`,
+      count: userIds.length,
+      message:
+        userIds.length > 1
+          ? `อัปเดตสิทธิ์แพ็กเกจ "${packageName}" ให้สมาชิก ${userIds.length} คน สำเร็จ (หมดอายุ: ${expiryLabel})`
+          : `อัปเดตสิทธิ์แพ็กเกจ "${packageName}" สำเร็จ (หมดอายุ: ${expiryLabel})`,
     });
   } catch (err: any) {
     console.error("Admin Update Subscription Error:", err);
