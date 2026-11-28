@@ -128,8 +128,14 @@ export default function MemberDashboardPage() {
         setPaymentOrders(pOrders);
       }
 
-      // 2.6 ดึงรายการคอร์ส + ความก้าวหน้าการเรียน + ไฟล์แนบซอร์สโค้ด + ใบประกาศนียบัตร
-      const [{ data: dbCourses }, { data: progressRows }, { data: attRows }, { data: certRows }] = await Promise.all([
+      // 2.6 ดึงรายการคอร์ส + ความก้าวหน้าการเรียน + ไฟล์แนบซอร์สโค้ด + ใบประกาศนียบัตร + สิทธิ์ Package
+      const [
+        { data: dbCourses },
+        { data: progressRows },
+        { data: attRows },
+        { data: certRows },
+        entRes,
+      ] = await Promise.all([
         supabase
           .from("courses")
           .select("id, slug, title, description, category, required_tier, course_episodes(id)")
@@ -142,35 +148,64 @@ export default function MemberDashboardPage() {
           .eq("completed", true),
         supabase
           .from("course_attachments")
-          .select("id, title, file_url, file_type, file_size, courses:course_id(title, slug, required_tier)")
+          .select("id, course_id, title, file_url, file_type, file_size, courses:course_id(title, slug, required_tier)")
           .order("created_at", { ascending: false }),
         supabase
           .from("course_certificates")
           .select("course_id, certificate_code")
           .eq("user_id", user.id),
+        fetch("/api/me/entitlements"),
       ]);
+
+      const ent = entRes.ok ? await entRes.json() : null;
+      const canShowAllCourses = Boolean(ent?.isAdmin || ent?.includeAllCourses);
+      const allowedCourseIdSet = new Set<string>(ent?.allowedCourseIds || []);
+
+      const isCourseInPackage = (courseRow: any) => {
+        if (!ent) return false;
+        if (ent.isAdmin) return true;
+        if (!ent.hasActiveSubscription) return false;
+        if (canShowAllCourses) return true;
+        if (ent.legacyTierFallback) {
+          return ent.tier === "premium" || courseRow.required_tier === "standard";
+        }
+        return allowedCourseIdSet.has(courseRow.id);
+      };
 
       if (dbCourses) {
         const progList = progressRows || [];
         const certList = certRows || [];
-        const mapped = dbCourses.map((c: any) => {
-          const totalEps = Array.isArray(c.course_episodes) ? c.course_episodes.length : 0;
-          const doneEps = progList.filter((p: any) => p.course_id === c.id).length;
-          const pct = totalEps > 0 ? Math.round((doneEps / totalEps) * 100) : 0;
-          const certObj = certList.find((cert: any) => cert.course_id === c.id);
-          return {
-            ...c,
-            totalEps: totalEps || 6,
-            doneEps,
-            progressPercent: pct,
-            certificateCode: certObj?.certificate_code || null,
-          };
-        });
+        const mapped = dbCourses
+          .filter((c: any) => isCourseInPackage(c))
+          .map((c: any) => {
+            const totalEps = Array.isArray(c.course_episodes) ? c.course_episodes.length : 0;
+            const doneEps = progList.filter((p: any) => p.course_id === c.id).length;
+            const pct = totalEps > 0 ? Math.round((doneEps / totalEps) * 100) : 0;
+            const certObj = certList.find((cert: any) => cert.course_id === c.id);
+            return {
+              ...c,
+              totalEps: totalEps || 6,
+              doneEps,
+              progressPercent: pct,
+              certificateCode: certObj?.certificate_code || null,
+            };
+          });
         setMyCourses(mapped);
       }
 
       if (attRows) {
-        setMyAttachments(attRows);
+        const filteredAtts = attRows.filter((att: any) => {
+          if (ent?.isAdmin) return true;
+          if (!ent?.hasActiveSubscription) return false;
+          if (Array.isArray(ent?.extraTools) && ent.extraTools.includes("source_code_all")) {
+            return true;
+          }
+          return isCourseInPackage({
+            id: att.course_id,
+            required_tier: att.courses?.required_tier || "standard",
+          });
+        });
+        setMyAttachments(filteredAtts);
       }
 
       // 3. ดึง API Keys จริงของผู้ใช้

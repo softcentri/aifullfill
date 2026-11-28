@@ -57,10 +57,10 @@ export async function GET(request: Request) {
       }
     }
 
-    // 3) ตรวจสอบวันหมดอายุของ Subscription
+    // 3) ตรวจสอบวันหมดอายุของ Subscription และสิทธิ์จาก Package
     const { data: sub } = await supabase
       .from("user_subscriptions")
-      .select("tier, status, current_period_end")
+      .select("tier, status, current_period_end, package_id")
       .eq("user_id", user.id)
       .eq("status", "active")
       .gt("current_period_end", new Date().toISOString())
@@ -71,6 +71,36 @@ export async function GET(request: Request) {
     if (!sub) {
       return NextResponse.redirect(`${origin}/pricing?reason=moviestudio_expired`);
     }
+
+    if (sub.package_id) {
+      const { data: pkg } = await supabase
+        .from("packages")
+        .select("include_all_apps")
+        .eq("id", sub.package_id)
+        .maybeSingle();
+
+      if (pkg && !pkg.include_all_apps) {
+        const { data: appRow } = await supabase
+          .from("mcp_servers")
+          .select("id")
+          .eq("slug", "moviestudio-cloud")
+          .maybeSingle();
+
+        if (appRow) {
+          const { data: allowedApp } = await supabase
+            .from("package_apps")
+            .select("app_id")
+            .eq("package_id", sub.package_id)
+            .eq("app_id", appRow.id)
+            .maybeSingle();
+
+          if (!allowedApp) {
+            return NextResponse.redirect(`${origin}/pricing?reason=moviestudio_not_allowed`);
+          }
+        }
+      }
+    }
+
     tier = sub.tier || "standard";
     expiresAt = sub.current_period_end;
   }

@@ -181,7 +181,8 @@ const MASTER_COURSES: CourseItem[] = [
 ];
 
 export default function CoursesPage() {
-  const [courses, setCourses] = useState<CourseItem[]>(MASTER_COURSES);
+  const [courses, setCourses] = useState<CourseItem[]>([]);
+  const [loadingCourses, setLoadingCourses] = useState(true);
   const [userSubscription, setUserSubscription] = useState<any>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -201,15 +202,26 @@ export default function CoursesPage() {
 
     const fetchCoursesFromSupabase = async () => {
       try {
-        const { data: { user } } = await supabase.auth.getUser();
+        const [{ data: { user } }, entRes] = await Promise.all([
+          supabase.auth.getUser(),
+          fetch("/api/me/entitlements"),
+        ]);
+        const ent = entRes.ok ? await entRes.json() : null;
+
         if (user) {
           const { data: sub } = await supabase
             .from("user_subscriptions")
-            .select("tier, status, current_period_end")
+            .select("tier, status, current_period_end, package_id")
             .eq("user_id", user.id)
             .eq("status", "active")
             .maybeSingle();
           setUserSubscription(sub);
+        }
+
+        // ถ้ายังไม่มีสิทธิ์แพ็กเกจ (และไม่ใช่ Admin) ไม่แสดงรายการคอร์ส
+        if (ent && !ent.isAdmin && !ent.hasActiveSubscription) {
+          setCourses([]);
+          return;
         }
 
         const { data: dbCourses, error } = await supabase
@@ -231,7 +243,21 @@ export default function CoursesPage() {
           .order("order_number", { ascending: true });
 
         if (!error && dbCourses && dbCourses.length > 0) {
-          const mappedCourses: CourseItem[] = dbCourses.map((c: any) => {
+          let allowedDbCourses = dbCourses;
+
+          // กรองคอร์สตามสิทธิ์ที่กำหนดไว้ใน Package ของผู้ใช้งานเท่านั้น
+          if (ent && !ent.isAdmin && !ent.includeAllCourses) {
+            if (ent.legacyTierFallback) {
+              allowedDbCourses = dbCourses.filter(
+                (c: any) => ent.tier === "premium" || c.required_tier === "standard"
+              );
+            } else {
+              const allowedSet = new Set(ent.allowedCourseIds || []);
+              allowedDbCourses = dbCourses.filter((c: any) => allowedSet.has(c.id));
+            }
+          }
+
+          const mappedCourses: CourseItem[] = allowedDbCourses.map((c: any) => {
             const episodes = c.course_episodes || [];
             const totalMinutes = episodes.reduce((acc: number, curr: any) => acc + (curr.duration_minutes || 0), 0);
             const freeCount = episodes.filter((ep: any) => ep.is_free_preview).length;
@@ -266,6 +292,8 @@ export default function CoursesPage() {
         }
       } catch (err) {
         console.error("Error fetching courses from Supabase:", err);
+      } finally {
+        setLoadingCourses(false);
       }
     };
 
@@ -459,6 +487,34 @@ export default function CoursesPage() {
           </div>
         )}
 
+        {!loadingCourses && filteredCourses.length === 0 && (
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-10 text-center space-y-4">
+            <Lock className="w-10 h-10 text-brand-orange mx-auto" />
+            <div className="space-y-1">
+              <h3 className="text-lg font-extrabold text-white">
+                ยังไม่มีคอร์สเรียนในสิทธิ์แพ็กเกจของคุณ
+              </h3>
+              <p className="text-xs text-slate-400">
+                ระบบจะแสดงเฉพาะคอร์สเรียนที่อยู่ในแพ็กเกจของคุณเท่านั้น กรุณาเข้าสู่ระบบหรือเลือกสมัครแพ็กเกจที่ต้องการ
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <Link
+                href="/pricing"
+                className="px-5 py-2.5 rounded-full bg-brand-orange hover:bg-brand-orange-hover text-white text-xs font-bold transition-all"
+              >
+                ดูแพ็กเกจทั้งหมด
+              </Link>
+              <Link
+                href="/login"
+                className="px-5 py-2.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all"
+              >
+                เข้าสู่ระบบ
+              </Link>
+            </div>
+          </div>
+        )}
+
       </div>
     </div>
   );
@@ -470,9 +526,7 @@ export default function CoursesPage() {
 function CourseCard({ course, userSub }: { course: CourseItem; userSub: any }) {
   const isPremiumCourse = course.required_tier === "premium";
   
-  const hasAccess = userSub
-    ? userSub.tier === "premium" || (userSub.tier === "standard" && !isPremiumCourse)
-    : false;
+  const hasAccess = Boolean(userSub);
 
   return (
     <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden hover:shadow-xl hover:border-brand-emerald/50 transition-all duration-300 flex flex-col group tactile-card">

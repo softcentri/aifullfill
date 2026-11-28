@@ -288,104 +288,150 @@ export default function ToolsPage() {
   const [selectedGem, setSelectedGem] = useState<AiGemItem | null>(null);
   const [selectedDesktopTool, setSelectedDesktopTool] = useState<DesktopTool | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
-  const [desktopTools, setDesktopTools] = useState<DesktopTool[]>(DESKTOP_TOOLS);
-  const [webApps, setWebApps] = useState<WebAppItem[]>(WEB_APPS);
+  const [desktopTools, setDesktopTools] = useState<DesktopTool[]>([]);
+  const [webApps, setWebApps] = useState<WebAppItem[]>([]);
+  const [allowedGems, setAllowedGems] = useState<AiGemItem[]>([]);
+  const [loadingTools, setLoadingTools] = useState(true);
+  const [hasPackageAccess, setHasPackageAccess] = useState(false);
 
-  // ดึงข้อมูล App ที่ลงทะเบียนไว้ในฐานข้อมูล (mcp_servers) มาผสานกับรายการเริ่มต้น
+  // ดึงข้อมูล App และสิทธิ์แพ็กเกจของผู้ใช้ เพื่อแสดงเฉพาะโปรแกรม/เครื่องมือตามสิทธิ์ใน Package เท่านั้น
   useEffect(() => {
-    fetch("/api/admin/apps")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!data || !Array.isArray(data.apps)) return;
-        const dbApps = data.apps;
+    Promise.all([
+      fetch("/api/admin/apps").then((res) => (res.ok ? res.json() : null)),
+      fetch("/api/me/entitlements").then((res) => (res.ok ? res.json() : null)),
+    ])
+      .then(([data, ent]) => {
+        const isAdmin = Boolean(ent?.isAdmin);
+        const hasSub = Boolean(ent?.hasActiveSubscription);
+        setHasPackageAccess(isAdmin || hasSub);
 
-        // อัปเดตหรือเพิ่ม Desktop Apps จากฐานข้อมูล
-        setDesktopTools((prev) => {
-          const updated = prev.map((item) => {
-            const match = dbApps.find(
-              (a: any) => a.app_type === "desktop" && (a.slug === item.slug || a.slug === item.id)
-            );
-            if (!match) return item;
-            return {
-              ...item,
-              name: match.name || item.name,
-              category: match.category || item.category,
-              description: match.description || item.description,
-              version: match.min_version || item.version,
-              os: match.os || item.os,
-              fileSize: match.file_size || item.fileSize,
-              downloadUrl: match.download_url || item.downloadUrl,
-              downloadLinks: Array.isArray(match.download_links) ? match.download_links : item.downloadLinks,
-              badge: match.badge || item.badge,
-              requiredTier: match.required_tier || item.requiredTier,
-            };
-          });
+        if (!isAdmin && !hasSub) {
+          setDesktopTools([]);
+          setWebApps([]);
+          setAllowedGems([]);
+          return;
+        }
 
-          const newFromDb: DesktopTool[] = dbApps
-            .filter(
-              (a: any) =>
-                a.app_type === "desktop" &&
-                !updated.some((u) => u.slug === a.slug || u.id === a.slug)
-            )
-            .map((a: any) => ({
-              id: a.slug,
-              slug: a.slug,
-              name: a.name,
-              category: a.category || "AI Video Studio",
-              description: a.description || "",
-              version: a.min_version || "v1.0.0",
-              os: a.os || "Windows / Mac",
-              fileSize: a.file_size || "-",
-              downloadUrl: a.download_url || "#",
-              downloadLinks: Array.isArray(a.download_links) ? a.download_links : [],
-              badge: a.badge || "APP",
-              requiredTier: a.required_tier || "standard",
-            }));
+        const dbApps = data && Array.isArray(data.apps) ? data.apps : [];
+        const includeAllApps = isAdmin || Boolean(ent?.includeAllApps);
+        const allowedSlugs = new Set<string>(ent?.allowedAppSlugs || []);
+        const keyAllowed = Array.isArray(ent?.keyAllowedTools) ? ent.keyAllowedTools : null;
 
-          return [...newFromDb, ...updated];
+        const isAppAllowed = (slug: string, reqTier: string) => {
+          // ตรวจสอบการจำกัดรายคีย์ (ถ้ามี)
+          if (!isAdmin && keyAllowed && keyAllowed.length > 0) {
+            if (keyAllowed.includes("__NONE__") || !keyAllowed.includes(slug)) return false;
+          }
+          if (includeAllApps) return true;
+          if (ent?.legacyTierFallback) {
+            return ent.tier === "premium" || reqTier === "standard";
+          }
+          return allowedSlugs.has(slug);
+        };
+
+        // รวม Desktop Apps จากค่าเริ่มต้น + ฐานข้อมูล แล้วกรองตามสิทธิ์ Package
+        const mergedDesktop: DesktopTool[] = DESKTOP_TOOLS.map((item) => {
+          const match = dbApps.find(
+            (a: any) => a.app_type === "desktop" && (a.slug === item.slug || a.slug === item.id)
+          );
+          if (!match) return item;
+          return {
+            ...item,
+            name: match.name || item.name,
+            category: match.category || item.category,
+            description: match.description || item.description,
+            version: match.min_version || item.version,
+            os: match.os || item.os,
+            fileSize: match.file_size || item.fileSize,
+            downloadUrl: match.download_url || item.downloadUrl,
+            downloadLinks: Array.isArray(match.download_links) ? match.download_links : item.downloadLinks,
+            badge: match.badge || item.badge,
+            requiredTier: match.required_tier || item.requiredTier,
+          };
         });
 
-        // อัปเดตหรือเพิ่ม Web Apps จากฐานข้อมูล
-        setWebApps((prev) => {
-          const updated = prev.map((item) => {
-            const match = dbApps.find(
-              (a: any) =>
-                a.app_type === "web" &&
-                (a.slug === item.id || (a.slug === "moviestudio-cloud" && item.id === "wa-moviestudio"))
-            );
-            if (!match) return item;
-            return {
-              ...item,
-              name: match.name || item.name,
-              category: match.category || item.category,
-              description: match.description || item.description,
-              url: match.download_url || item.url,
-              badge: match.badge || item.badge,
-              requiredTier: match.required_tier || item.requiredTier,
-            };
-          });
+        const newDesktopFromDb: DesktopTool[] = dbApps
+          .filter(
+            (a: any) =>
+              a.app_type === "desktop" &&
+              !mergedDesktop.some((u) => u.slug === a.slug || u.id === a.slug)
+          )
+          .map((a: any) => ({
+            id: a.slug,
+            slug: a.slug,
+            name: a.name,
+            category: a.category || "AI Video Studio",
+            description: a.description || "",
+            version: a.min_version || "v1.0.0",
+            os: a.os || "Windows / Mac",
+            fileSize: a.file_size || "-",
+            downloadUrl: a.download_url || "#",
+            downloadLinks: Array.isArray(a.download_links) ? a.download_links : [],
+            badge: a.badge || "APP",
+            requiredTier: a.required_tier || "standard",
+          }));
 
-          const newFromDb: WebAppItem[] = dbApps
-            .filter(
-              (a: any) =>
-                a.app_type === "web" &&
-                a.slug !== "moviestudio-cloud" &&
-                !updated.some((u) => u.id === a.slug)
-            )
-            .map((a: any) => ({
-              id: a.slug,
-              name: a.name,
-              category: a.category || "Cloud App",
-              description: a.description || "",
-              url: a.download_url || "#",
-              badge: a.badge || "APP",
-              requiredTier: a.required_tier || "standard",
-            }));
+        setDesktopTools(
+          [...newDesktopFromDb, ...mergedDesktop].filter((t) =>
+            isAppAllowed(t.slug || t.id, t.requiredTier)
+          )
+        );
 
-          return [...newFromDb, ...updated];
+        // รวม Web Apps แล้วกรองตามสิทธิ์ Package
+        const mergedWeb: WebAppItem[] = WEB_APPS.map((item) => {
+          const match = dbApps.find(
+            (a: any) =>
+              a.app_type === "web" &&
+              (a.slug === item.id || (a.slug === "moviestudio-cloud" && item.id === "wa-moviestudio"))
+          );
+          if (!match) return item;
+          return {
+            ...item,
+            name: match.name || item.name,
+            category: match.category || item.category,
+            description: match.description || item.description,
+            url: match.download_url || item.url,
+            badge: match.badge || item.badge,
+            requiredTier: match.required_tier || item.requiredTier,
+          };
         });
+
+        const newWebFromDb: WebAppItem[] = dbApps
+          .filter(
+            (a: any) =>
+              a.app_type === "web" &&
+              a.slug !== "moviestudio-cloud" &&
+              !mergedWeb.some((u) => u.id === a.slug)
+          )
+          .map((a: any) => ({
+            id: a.slug,
+            name: a.name,
+            category: a.category || "Cloud App",
+            description: a.description || "",
+            url: a.download_url || "#",
+            badge: a.badge || "APP",
+            requiredTier: a.required_tier || "standard",
+          }));
+
+        setWebApps(
+          [...newWebFromDb, ...mergedWeb].filter((w) => {
+            const appSlug = w.id === "wa-moviestudio" ? "moviestudio-cloud" : w.id;
+            return isAppAllowed(appSlug, w.requiredTier);
+          })
+        );
+
+        // กรอง AI Gems ตาม extra_tools ใน Package
+        const extraTools: string[] = Array.isArray(ent?.extraTools) ? ent.extraTools : [];
+        if (isAdmin || extraTools.includes("ai_gems_pro")) {
+          setAllowedGems(AI_GEMS);
+        } else if (extraTools.includes("ai_gems_basic")) {
+          setAllowedGems(AI_GEMS.filter((g) => g.requiredTier === "standard"));
+        } else {
+          setAllowedGems([]);
+        }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoadingTools(false));
   }, []);
 
   // การกรองข้อมูล
@@ -400,13 +446,13 @@ export default function ToolsPage() {
     w.description.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const filteredGems = AI_GEMS.filter((g) =>
+  const filteredGems = allowedGems.filter((g) =>
     g.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
     g.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
     g.groupLabel.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const totalCount = desktopTools.length + webApps.length + AI_GEMS.length;
+  const totalCount = desktopTools.length + webApps.length + allowedGems.length;
 
   const handleCopyPrompt = (text: string) => {
     navigator.clipboard?.writeText(text);
@@ -495,7 +541,7 @@ export default function ToolsPage() {
                 }`}
               >
                 <Laptop className="w-3.5 h-3.5" />
-                โปรแกรมสำเร็จรูป ({DESKTOP_TOOLS.length})
+                โปรแกรมสำเร็จรูป ({desktopTools.length})
               </button>
               <button
                 onClick={() => setActiveTab("web")}
@@ -506,7 +552,7 @@ export default function ToolsPage() {
                 }`}
               >
                 <Globe className="w-3.5 h-3.5" />
-                แอปออนไลน์ ({WEB_APPS.length})
+                แอปออนไลน์ ({webApps.length})
               </button>
               <button
                 onClick={() => setActiveTab("gems")}
@@ -517,7 +563,7 @@ export default function ToolsPage() {
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-200" />
-                AI Gems ({AI_GEMS.length})
+                AI Gems ({allowedGems.length})
               </button>
             </div>
           </div>
@@ -745,6 +791,34 @@ export default function ToolsPage() {
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {!loadingTools && !hasPackageAccess && (
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-10 text-center space-y-4">
+            <ShieldCheck className="w-10 h-10 text-brand-orange mx-auto" />
+            <div className="space-y-1">
+              <h3 className="text-lg font-extrabold text-white">
+                โปรแกรมและเครื่องมือจะแสดงตามสิทธิ์ในแพ็กเกจของคุณ
+              </h3>
+              <p className="text-xs text-slate-400">
+                กรุณาเข้าสู่ระบบด้วยบัญชีที่มีแพ็กเกจ หรือเลือกสมัครแพ็กเกจเพื่อปลดล็อกโปรแกรมและเครื่องมือ AI
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <Link
+                href="/pricing"
+                className="px-5 py-2.5 rounded-full bg-brand-orange hover:bg-brand-orange-hover text-white text-xs font-bold transition-all"
+              >
+                เลือกแพ็กเกจสมาชิก
+              </Link>
+              <Link
+                href="/login"
+                className="px-5 py-2.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all"
+              >
+                เข้าสู่ระบบ
+              </Link>
             </div>
           </div>
         )}
