@@ -125,19 +125,24 @@ function UsersManager() {
     }
   };
 
-  useEffect(() => {
-    fetchUsers();
-    fetch("/api/admin/apps?all=true")
+  const refreshMeta = () => {
+    fetch("/api/admin/apps?all=true", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : { apps: [] }))
       .then((d) => setAppsList(d.apps || []))
       .catch(() => {});
-    fetch("/api/admin/packages")
+    fetch("/api/admin/packages", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : { packages: [] }))
       .then((d) => setPackagesList(d.packages || []))
       .catch(() => {});
+  };
+
+  useEffect(() => {
+    fetchUsers();
+    refreshMeta();
   }, []);
 
   const handleOpenToolModal = (user: UserItem) => {
+    refreshMeta();
     setToolModalUser(user);
     const allowed = user.apiKey?.allowed_tools || null;
     if (!allowed || allowed.length === 0) {
@@ -536,6 +541,7 @@ function UsersManager() {
                           <div>
                             <button
                               onClick={() => {
+                                refreshMeta();
                                 setSubModalUser(u);
                                 setSelectedPackageId(u.subscription?.package_id || "");
                                 setSelectedTier(u.subscription?.tier || "premium");
@@ -615,6 +621,7 @@ function UsersManager() {
                       <td className="py-4 px-4 text-right">
                         <button
                           onClick={() => {
+                            refreshMeta();
                             setSubModalUser(u);
                             setSelectedPackageId(u.subscription?.package_id || "");
                             setSelectedTier(u.subscription?.tier || "premium");
