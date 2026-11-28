@@ -27,6 +27,14 @@ import {
   Download,
 } from "lucide-react";
 
+interface AppDownloadLink {
+  os: "Windows" | "macOS" | "Linux" | "Other";
+  label: string;
+  version: string;
+  file_size: string;
+  url: string;
+}
+
 interface AppCatalogItem {
   id: string;
   slug: string;
@@ -35,6 +43,7 @@ interface AppCatalogItem {
   app_type: "desktop" | "web" | "mcp";
   category: string;
   download_url: string;
+  download_links?: AppDownloadLink[];
   required_tier: "standard" | "premium";
   is_active: boolean;
   min_version: string;
@@ -62,10 +71,19 @@ export default function AdminLicensesPage() {
     app_type: "desktop" as "desktop" | "web" | "mcp",
     category: "AI Video Studio",
     download_url: "#",
+    download_links: [
+      {
+        os: "Windows" as "Windows" | "macOS" | "Linux" | "Other",
+        label: "Windows 64-bit (Portable .zip)",
+        version: "v1.0.0",
+        file_size: "Portable ZIP",
+        url: "",
+      },
+    ] as AppDownloadLink[],
     required_tier: "standard" as "standard" | "premium",
     is_active: true,
     min_version: "v1.0.0",
-    os: "Windows (Portable .zip)",
+    os: "Windows / Mac / Linux",
     file_size: "Portable ZIP",
     badge: "PORTABLE",
     order_number: 1,
@@ -122,10 +140,19 @@ export default function AdminLicensesPage() {
       app_type: "desktop",
       category: "AI Video Studio",
       download_url: "#",
+      download_links: [
+        {
+          os: "Windows",
+          label: "Windows 64-bit (.zip)",
+          version: "v1.0.0",
+          file_size: "Portable ZIP",
+          url: "",
+        },
+      ],
       required_tier: "standard",
       is_active: true,
       min_version: "v1.0.0",
-      os: "Windows (Portable .zip)",
+      os: "Windows / Mac",
       file_size: "Portable ZIP",
       badge: "PORTABLE",
       order_number: apps.length + 1,
@@ -136,6 +163,21 @@ export default function AdminLicensesPage() {
   // เปิด Modal แก้ไข App
   const handleOpenEditApp = (app: AppCatalogItem) => {
     setEditingApp(app);
+    const existingLinks =
+      Array.isArray(app.download_links) && app.download_links.length > 0
+        ? app.download_links
+        : app.app_type === "desktop"
+        ? [
+            {
+              os: "Windows" as const,
+              label: `${app.os || "Windows"} (${app.min_version || "v1.0.0"})`,
+              version: app.min_version || "v1.0.0",
+              file_size: app.file_size || "ZIP",
+              url: app.download_url && app.download_url !== "#" ? app.download_url : "",
+            },
+          ]
+        : [];
+
     setAppForm({
       slug: app.slug,
       name: app.name,
@@ -143,6 +185,7 @@ export default function AdminLicensesPage() {
       app_type: app.app_type || "desktop",
       category: app.category || "AI Video Studio",
       download_url: app.download_url || "#",
+      download_links: existingLinks,
       required_tier: app.required_tier || "standard",
       is_active: app.is_active,
       min_version: app.min_version || "v1.0.0",
@@ -152,6 +195,58 @@ export default function AdminLicensesPage() {
       order_number: app.order_number || 1,
     });
     setAppModalOpen(true);
+  };
+
+  // เพิ่มลิงก์ดาวน์โหลดแยกตาม OS (Windows / macOS / Linux)
+  const handleAddDownloadLink = (presetOs: "Windows" | "macOS" | "Linux" | "Other") => {
+    const presetLabels: Record<"Windows" | "macOS" | "Linux" | "Other", string> = {
+      Windows: "Windows 64-bit (Portable .zip)",
+      macOS: "macOS Apple Silicon / Intel (.dmg / .zip)",
+      Linux: "Linux x64 (.AppImage / .tar.gz)",
+      Other: "เวอร์ชันเพิ่มเติม / คู่มือ",
+    };
+
+    const nextLinks: AppDownloadLink[] = [
+      ...appForm.download_links,
+      {
+        os: presetOs,
+        label: presetLabels[presetOs],
+        version: appForm.min_version || "v1.0.0",
+        file_size: appForm.file_size || "ZIP",
+        url: "",
+      },
+    ];
+
+    const uniqueOs = Array.from(new Set(nextLinks.map((l) => l.os))).join(" / ");
+    setAppForm({
+      ...appForm,
+      download_links: nextLinks,
+      os: uniqueOs || appForm.os,
+    });
+  };
+
+  const handleUpdateDownloadLink = (
+    idx: number,
+    field: keyof AppDownloadLink,
+    value: string
+  ) => {
+    const nextLinks = appForm.download_links.map((item, i) =>
+      i === idx ? { ...item, [field]: value } : item
+    );
+    const firstValidUrl = nextLinks.find((l) => l.url && l.url.trim() !== "")?.url;
+    setAppForm({
+      ...appForm,
+      download_links: nextLinks,
+      download_url: firstValidUrl || appForm.download_url,
+    });
+  };
+
+  const handleRemoveDownloadLink = (idx: number) => {
+    const nextLinks = appForm.download_links.filter((_, i) => i !== idx);
+    setAppForm({
+      ...appForm,
+      download_links: nextLinks,
+    });
   };
 
   // บันทึก App (เพิ่มใหม่ หรือ แก้ไข)
@@ -521,16 +616,36 @@ export default function AdminLicensesPage() {
                   {app.description}
                 </p>
 
-                <div className="bg-slate-900/90 rounded-xl p-2.5 border border-slate-800/80 text-[11px] text-slate-400 flex items-center justify-between gap-2">
-                  <span className="truncate">
-                    URL / ไฟล์ดาวน์โหลด:{" "}
-                    <code className="text-slate-200 font-mono">
-                      {app.download_url && app.download_url !== "#"
-                        ? app.download_url
-                        : "ยังไม่ได้ระบุลิงก์ไฟล์ .zip (แสดงคู่มือติดตั้ง)"}
-                    </code>
-                  </span>
-                  <span className="text-[10px] text-slate-500 shrink-0">{app.os}</span>
+                <div className="bg-slate-900/90 rounded-xl p-2.5 border border-slate-800/80 text-[11px] text-slate-400 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate">
+                      URL หลัก:{" "}
+                      <code className="text-slate-200 font-mono">
+                        {app.download_url && app.download_url !== "#"
+                          ? app.download_url
+                          : "ยังไม่ได้ระบุลิงก์ไฟล์ (แสดงคู่มือติดตั้ง)"}
+                      </code>
+                    </span>
+                    <span className="text-[10px] text-slate-500 shrink-0">{app.os}</span>
+                  </div>
+
+                  {Array.isArray(app.download_links) && app.download_links.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-800/70">
+                      {app.download_links.map((dl, idx) => (
+                        <span
+                          key={idx}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+                            dl.url && dl.url !== "#"
+                              ? "bg-brand-emerald/15 text-brand-emerald border-brand-emerald/30"
+                              : "bg-slate-800 text-slate-400 border-slate-700"
+                          }`}
+                        >
+                          <Download className="w-2.5 h-2.5" />
+                          {dl.os}: {dl.label} ({dl.version})
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -878,18 +993,149 @@ export default function AdminLicensesPage() {
                 />
               </div>
 
-              <div>
-                <label className="block text-slate-300 font-bold mb-1">
-                  ลิงก์ดาวน์โหลดไฟล์ `.zip` หรือ URL เปิดแอป (สำหรับหน้า `/tools`)
-                </label>
-                <input
-                  type="text"
-                  value={appForm.download_url}
-                  onChange={(e) => setAppForm({ ...appForm, download_url: e.target.value })}
-                  placeholder="เช่น https://drive.google.com/... หรือ /api/tools/moviestudio-sso"
-                  className="w-full py-2.5 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono focus:outline-none focus:border-brand-orange"
-                />
-              </div>
+              {/* รายการลิงก์ดาวน์โหลดแยกตาม OS / เวอร์ชัน (รองรับมากกว่า 1 ลิงก์ เช่น Windows, macOS, Linux) */}
+              {appForm.app_type === "desktop" ? (
+                <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <label className="block text-slate-200 font-bold">
+                        ลิงก์ดาวน์โหลดแยกตาม OS / เวอร์ชัน (รองรับหลายลิงก์ เช่น Bunny.net CDN)
+                      </label>
+                      <span className="text-[10px] text-slate-400">
+                        เพิ่มลิงก์สำหรับ Windows, macOS, Linux หรือแยกเวอร์ชันได้ไม่จำกัด
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleAddDownloadLink("Windows")}
+                        className="px-2.5 py-1 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 border border-teal-500/30 font-bold text-[10px]"
+                      >
+                        + Windows
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAddDownloadLink("macOS")}
+                        className="px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 font-bold text-[10px]"
+                      >
+                        + macOS
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAddDownloadLink("Linux")}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-bold text-[10px]"
+                      >
+                        + Linux
+                      </button>
+                    </div>
+                  </div>
+
+                  {appForm.download_links.length === 0 ? (
+                    <div className="text-center py-4 text-slate-500 text-[11px]">
+                      ยังไม่มีลิงก์แยกตาม OS กดปุ่ม + Windows / + macOS / + Linux ด้านบนเพื่อเพิ่มลิงก์
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
+                      {appForm.download_links.map((dl, idx) => (
+                        <div
+                          key={idx}
+                          className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2"
+                        >
+                          <div className="grid grid-cols-12 gap-2 items-center">
+                            <div className="col-span-4 sm:col-span-3">
+                              <select
+                                value={dl.os}
+                                onChange={(e) =>
+                                  handleUpdateDownloadLink(idx, "os", e.target.value)
+                                }
+                                className="w-full py-1.5 px-2 bg-slate-950 border border-slate-800 rounded-lg text-white text-[11px] font-bold"
+                              >
+                                <option value="Windows">🪟 Windows</option>
+                                <option value="macOS">🍎 macOS</option>
+                                <option value="Linux">🐧 Linux</option>
+                                <option value="Other">📦 อื่นๆ</option>
+                              </select>
+                            </div>
+
+                            <div className="col-span-7 sm:col-span-5">
+                              <input
+                                type="text"
+                                value={dl.label}
+                                onChange={(e) =>
+                                  handleUpdateDownloadLink(idx, "label", e.target.value)
+                                }
+                                placeholder="ชื่อปุ่ม เช่น Windows 64-bit (.zip)"
+                                className="w-full py-1.5 px-2.5 bg-slate-950 border border-slate-800 rounded-lg text-white text-[11px]"
+                              />
+                            </div>
+
+                            <div className="hidden sm:block sm:col-span-2">
+                              <input
+                                type="text"
+                                value={dl.version}
+                                onChange={(e) =>
+                                  handleUpdateDownloadLink(idx, "version", e.target.value)
+                                }
+                                placeholder="v1.0.0"
+                                className="w-full py-1.5 px-2 bg-slate-950 border border-slate-800 rounded-lg text-white font-mono text-[11px]"
+                              />
+                            </div>
+
+                            <div className="hidden sm:block sm:col-span-1">
+                              <input
+                                type="text"
+                                value={dl.file_size}
+                                onChange={(e) =>
+                                  handleUpdateDownloadLink(idx, "file_size", e.target.value)
+                                }
+                                placeholder="85MB"
+                                className="w-full py-1.5 px-1.5 bg-slate-950 border border-slate-800 rounded-lg text-white text-[10px]"
+                              />
+                            </div>
+
+                            <div className="col-span-1 text-right">
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveDownloadLink(idx)}
+                                className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400"
+                                title="ลบลิงก์นี้"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div>
+                            <input
+                              type="text"
+                              value={dl.url}
+                              onChange={(e) =>
+                                handleUpdateDownloadLink(idx, "url", e.target.value)
+                              }
+                              placeholder="วางลิงก์ Bunny.net CDN เช่น https://aifullfill.b-cdn.net/MovieStudio_Win_v1.0.0.zip"
+                              className="w-full py-1.5 px-2.5 bg-slate-950 border border-slate-800 rounded-lg text-brand-emerald font-mono text-[11px] focus:outline-none focus:border-brand-emerald"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-slate-300 font-bold mb-1">
+                    URL เปิดเว็บแอป / SSO Endpoint (สำหรับหน้า `/tools`)
+                  </label>
+                  <input
+                    type="text"
+                    value={appForm.download_url}
+                    onChange={(e) => setAppForm({ ...appForm, download_url: e.target.value })}
+                    placeholder="เช่น /api/tools/moviestudio-sso หรือ https://studio.aifullfill.com"
+                    className="w-full py-2.5 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono focus:outline-none focus:border-brand-orange"
+                  />
+                </div>
+              )}
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>

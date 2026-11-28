@@ -8,6 +8,7 @@ ALTER TABLE public.mcp_servers
   ADD COLUMN IF NOT EXISTS app_type TEXT NOT NULL DEFAULT 'desktop' CHECK (app_type IN ('desktop', 'web', 'mcp')),
   ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'AI Video Studio',
   ADD COLUMN IF NOT EXISTS download_url TEXT,
+  ADD COLUMN IF NOT EXISTS download_links JSONB NOT NULL DEFAULT '[]'::jsonb,
   ADD COLUMN IF NOT EXISTS os TEXT DEFAULT 'Windows / Mac',
   ADD COLUMN IF NOT EXISTS file_size TEXT DEFAULT '-',
   ADD COLUMN IF NOT EXISTS badge TEXT DEFAULT 'APP',

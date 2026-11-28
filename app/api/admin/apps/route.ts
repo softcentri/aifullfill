@@ -45,6 +45,7 @@ export async function POST(request: Request) {
       app_type,
       category,
       download_url,
+      download_links,
       required_tier,
       is_active,
       min_version,
@@ -63,6 +64,15 @@ export async function POST(request: Request) {
       .toLowerCase()
       .replace(/[^a-z0-9-_]/g, "-");
 
+    const cleanLinks = Array.isArray(download_links)
+      ? download_links.filter((l: any) => l && (l.url || l.label))
+      : [];
+
+    const primaryUrl =
+      download_url && download_url !== "#"
+        ? download_url
+        : cleanLinks.find((l: any) => l.url && l.url !== "#")?.url || download_url || "#";
+
     const { data, error } = await auth.supabase
       .from("mcp_servers")
       .insert({
@@ -71,7 +81,8 @@ export async function POST(request: Request) {
         description: description || "",
         app_type: app_type || "desktop",
         category: category || "AI Video Studio",
-        download_url: download_url || "#",
+        download_url: primaryUrl,
+        download_links: cleanLinks,
         required_tier: required_tier === "premium" ? "premium" : "standard",
         is_active: is_active !== undefined ? Boolean(is_active) : true,
         min_version: min_version || "v1.0.0",
@@ -116,6 +127,14 @@ export async function PATCH(request: Request) {
         .trim()
         .toLowerCase()
         .replace(/[^a-z0-9-_]/g, "-");
+    }
+
+    if (Array.isArray(updates.download_links)) {
+      updates.download_links = updates.download_links.filter((l: any) => l && (l.url || l.label));
+      const firstValidUrl = updates.download_links.find((l: any) => l.url && l.url !== "#")?.url;
+      if (firstValidUrl && (!updates.download_url || updates.download_url === "#")) {
+        updates.download_url = firstValidUrl;
+      }
     }
 
     const { data, error } = await auth.supabase
