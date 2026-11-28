@@ -31,6 +31,7 @@ interface UserItem {
   created_at: string;
   subscription: {
     id: string;
+    package_id?: string | null;
     tier: "standard" | "premium";
     status: string;
     interval: string;
@@ -66,10 +67,24 @@ function UsersManager() {
   const [filterRole, setFilterRole] = useState("all");
 
   // State สำหรับ Modal ปรับสิทธิ์ Subscription
+  const [packagesList, setPackagesList] = useState<Array<{
+    id: string;
+    slug: string;
+    name: string;
+    price: number;
+    tier: "standard" | "premium";
+    interval: "monthly" | "yearly" | "lifetime";
+    duration_type: "duration" | "fixed_date" | "lifetime";
+    duration_days: number | null;
+    fixed_expires_at: string | null;
+    is_active: boolean;
+  }>>([]);
   const [subModalUser, setSubModalUser] = useState<UserItem | null>(null);
+  const [selectedPackageId, setSelectedPackageId] = useState<string>("");
   const [selectedTier, setSelectedTier] = useState<"standard" | "premium">("premium");
   const [selectedInterval, setSelectedInterval] = useState<"monthly" | "yearly" | "lifetime">("lifetime");
   const [subMonths, setSubMonths] = useState("lifetime");
+  const [customExpiresAt, setCustomExpiresAt] = useState("");
   const [isSubmittingSub, setIsSubmittingSub] = useState(false);
 
   // State สำหรับ Modal ปรับแก้ Max Devices
@@ -115,6 +130,10 @@ function UsersManager() {
     fetch("/api/admin/apps?all=true")
       .then((r) => (r.ok ? r.json() : { apps: [] }))
       .then((d) => setAppsList(d.apps || []))
+      .catch(() => {});
+    fetch("/api/admin/packages")
+      .then((r) => (r.ok ? r.json() : { packages: [] }))
+      .then((d) => setPackagesList(d.packages || []))
       .catch(() => {});
   }, []);
 
@@ -234,9 +253,11 @@ function UsersManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           targetUserId: subModalUser.user_id,
+          packageId: selectedPackageId || null,
           tier: selectedTier,
           interval: selectedInterval,
           monthsValid: subMonths,
+          customExpiresAt: customExpiresAt ? new Date(customExpiresAt).toISOString() : null,
           status: "active",
         }),
       });
@@ -516,7 +537,9 @@ function UsersManager() {
                             <button
                               onClick={() => {
                                 setSubModalUser(u);
+                                setSelectedPackageId(u.subscription?.package_id || "");
                                 setSelectedTier(u.subscription?.tier || "premium");
+                                setCustomExpiresAt("");
                               }}
                               className="text-[11px] font-bold text-brand-orange hover:text-amber-400 underline decoration-dotted"
                             >
@@ -593,7 +616,9 @@ function UsersManager() {
                         <button
                           onClick={() => {
                             setSubModalUser(u);
+                            setSelectedPackageId(u.subscription?.package_id || "");
                             setSelectedTier(u.subscription?.tier || "premium");
+                            setCustomExpiresAt("");
                           }}
                           className="py-1 px-3 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-white transition-all border border-slate-700"
                         >
@@ -634,6 +659,45 @@ function UsersManager() {
             </div>
 
             <form onSubmit={handleSaveSubscription} className="space-y-4 text-xs">
+              {/* เลือกจาก Package ที่สร้างไว้ */}
+              <div>
+                <label className="block text-slate-300 font-bold mb-2">
+                  เลือกแพ็กเกจ (Package)
+                </label>
+                <select
+                  value={selectedPackageId}
+                  onChange={(e) => {
+                    const pkgId = e.target.value;
+                    setSelectedPackageId(pkgId);
+                    setCustomExpiresAt("");
+                    const pkg = packagesList.find((p) => p.id === pkgId);
+                    if (pkg) {
+                      setSelectedTier(pkg.tier);
+                      setSelectedInterval(pkg.interval);
+                      if (pkg.duration_type === "lifetime") {
+                        setSubMonths("lifetime");
+                      } else if (pkg.duration_type === "fixed_date" && pkg.fixed_expires_at) {
+                        setCustomExpiresAt(new Date(pkg.fixed_expires_at).toISOString().slice(0, 16));
+                      }
+                    }
+                  }}
+                  className="w-full py-2.5 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-brand-orange"
+                >
+                  <option value="">-- กำหนดเอง (Manual Tier & ระยะเวลา) --</option>
+                  {packagesList.map((pkg) => (
+                    <option key={pkg.id} value={pkg.id}>
+                      {pkg.name} (฿{Number(pkg.price).toLocaleString()} •{" "}
+                      {pkg.duration_type === "lifetime"
+                        ? "ตลอดชีพ"
+                        : pkg.duration_type === "fixed_date" && pkg.fixed_expires_at
+                        ? `หมดอายุ ${new Date(pkg.fixed_expires_at).toLocaleDateString("th-TH")}`
+                        : `${pkg.duration_days || 30} วัน`}
+                      {!pkg.is_active ? " • ปิดอยู่" : ""})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               {/* ระดับแพ็กเกจ */}
               <div>
                 <label className="block text-slate-300 font-bold mb-2">เลือกระดับแพ็กเกจ (Tier)</label>
@@ -671,29 +735,48 @@ function UsersManager() {
               </div>
 
               {/* ระยะเวลาสิทธิ์ */}
-              <div>
-                <label className="block text-slate-300 font-bold mb-2">ระยะเวลาสิทธิ์การใช้งาน</label>
-                <select
-                  value={subMonths}
-                  onChange={(e) => {
-                    setSubMonths(e.target.value);
-                    if (e.target.value === "lifetime") {
-                      setSelectedInterval("lifetime");
-                    } else if (e.target.value === "12") {
-                      setSelectedInterval("yearly");
-                    } else {
-                      setSelectedInterval("monthly");
-                    }
-                  }}
-                  className="w-full py-2.5 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-brand-orange"
-                >
-                  <option value="lifetime">⚡ ตลอดชีพ (Lifetime Access 2099)</option>
-                  <option value="12">1 ปี (12 เดือน)</option>
-                  <option value="6">6 เดือน</option>
-                  <option value="3">3 เดือน</option>
-                  <option value="1">1 เดือน</option>
-                </select>
-              </div>
+              {!selectedPackageId ? (
+                <div>
+                  <label className="block text-slate-300 font-bold mb-2">ระยะเวลาสิทธิ์การใช้งาน</label>
+                  <select
+                    value={subMonths}
+                    onChange={(e) => {
+                      setSubMonths(e.target.value);
+                      if (e.target.value === "lifetime") {
+                        setSelectedInterval("lifetime");
+                      } else if (e.target.value === "12") {
+                        setSelectedInterval("yearly");
+                      } else {
+                        setSelectedInterval("monthly");
+                      }
+                    }}
+                    className="w-full py-2.5 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-brand-orange"
+                  >
+                    <option value="lifetime">⚡ ตลอดชีพ (Lifetime Access 2099)</option>
+                    <option value="12">1 ปี (12 เดือน)</option>
+                    <option value="6">6 เดือน</option>
+                    <option value="3">3 เดือน</option>
+                    <option value="1">1 เดือน</option>
+                  </select>
+                </div>
+              ) : (
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+                  <div className="text-[11px] text-emerald-400 font-semibold">
+                    ระบบจะใช้ระยะเวลา/วันหมดอายุตามที่ตั้งค่าไว้ในแพ็กเกจอัตโนมัติ
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      หรือกำหนดวันหมดอายุเฉพาะรายนี้ (ถ้าไม่ระบุจะใช้ค่าของแพ็กเกจ)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={customExpiresAt}
+                      onChange={(e) => setCustomExpiresAt(e.target.value)}
+                      className="w-full py-2 px-3 bg-slate-900 border border-slate-800 rounded-lg text-white text-xs focus:outline-none focus:border-brand-orange"
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Action Buttons */}
               <div className="pt-3 flex gap-2">
