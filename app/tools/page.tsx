@@ -41,6 +41,7 @@ interface DesktopTool {
   name: string;
   category: string;
   description: string;
+  releaseNotes?: string;
   version: string;
   os: string;
   fileSize: string;
@@ -340,6 +341,7 @@ export default function ToolsPage() {
             name: match.name || item.name,
             category: match.category || item.category,
             description: match.description || item.description,
+            releaseNotes: match.release_notes || item.releaseNotes,
             version: match.min_version || item.version,
             os: match.os || item.os,
             fileSize: match.file_size || item.fileSize,
@@ -362,6 +364,7 @@ export default function ToolsPage() {
             name: a.name,
             category: a.category || "AI Video Studio",
             description: a.description || "",
+            releaseNotes: a.release_notes || "",
             version: a.min_version || "v1.0.0",
             os: a.os || "Windows / Mac",
             fileSize: a.file_size || "-",
@@ -913,6 +916,19 @@ export default function ToolsPage() {
                   ✕
                 </button>
               </div>
+
+              {/* แสดง Release Notes / Changelog หากมี */}
+              {selectedDesktopTool.releaseNotes && (
+                <div className="bg-brand-orange/10 border border-brand-orange/30 rounded-2xl p-3.5 space-y-1 text-xs">
+                  <div className="font-bold text-brand-orange flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>มีอะไรใหม่ในเวอร์ชัน {selectedDesktopTool.version}</span>
+                  </div>
+                  <p className="text-slate-200 whitespace-pre-line leading-relaxed text-[11px]">
+                    {selectedDesktopTool.releaseNotes}
+                  </p>
+                </div>
+              )}
 
               {/* รายการปุ่มดาวน์โหลดแยกตาม OS / เวอร์ชัน (Windows, macOS, Linux) */}
               {Array.isArray(selectedDesktopTool.downloadLinks) &&

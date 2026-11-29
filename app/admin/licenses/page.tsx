@@ -40,6 +40,7 @@ interface AppCatalogItem {
   slug: string;
   name: string;
   description: string;
+  release_notes?: string;
   app_type: "desktop" | "web" | "mcp";
   category: string;
   download_url: string;
@@ -88,6 +89,7 @@ export default function AdminLicensesPage() {
     slug: "",
     name: "",
     description: "",
+    release_notes: "",
     app_type: "desktop" as "desktop" | "web" | "mcp",
     category: "AI Video Studio",
     download_url: "#",
@@ -95,14 +97,14 @@ export default function AdminLicensesPage() {
       {
         os: "Windows" as "Windows" | "macOS" | "Linux" | "Other",
         label: "Windows 64-bit (Portable .zip)",
-        version: "v1.0.0",
+        version: "2.1.0",
         file_size: "Portable ZIP",
         url: "",
       },
     ] as AppDownloadLink[],
     required_tier: "standard" as "standard" | "premium",
     is_active: true,
-    min_version: "v1.0.0",
+    min_version: "2.1.0",
     os: "Windows / Mac / Linux",
     file_size: "Portable ZIP",
     badge: "PORTABLE",
@@ -160,6 +162,7 @@ export default function AdminLicensesPage() {
       slug: "",
       name: "",
       description: "",
+      release_notes: "",
       app_type: "desktop",
       category: "AI Video Studio",
       download_url: "#",
@@ -167,14 +170,14 @@ export default function AdminLicensesPage() {
         {
           os: "Windows",
           label: "Windows 64-bit (.zip)",
-          version: "v1.0.0",
+          version: "1.0.0",
           file_size: "Portable ZIP",
           url: "",
         },
       ],
       required_tier: "standard",
       is_active: true,
-      min_version: "v1.0.0",
+      min_version: "1.0.0",
       os: "Windows / Mac",
       file_size: "Portable ZIP",
       badge: "PORTABLE",
@@ -186,15 +189,19 @@ export default function AdminLicensesPage() {
   // เปิด Modal แก้ไข App
   const handleOpenEditApp = (app: AppCatalogItem) => {
     setEditingApp(app);
+    const cleanVer = String(app.min_version || "2.1.0").replace(/^v/i, "");
     const existingLinks =
       Array.isArray(app.download_links) && app.download_links.length > 0
-        ? app.download_links
+        ? app.download_links.map((dl) => ({
+            ...dl,
+            version: cleanVer,
+          }))
         : app.app_type === "desktop"
         ? [
             {
               os: "Windows" as const,
-              label: `${app.os || "Windows"} (${app.min_version || "v1.0.0"})`,
-              version: app.min_version || "v1.0.0",
+              label: `${app.os || "Windows"} (${cleanVer})`,
+              version: cleanVer,
               file_size: app.file_size || "ZIP",
               url: app.download_url && app.download_url !== "#" ? app.download_url : "",
             },
@@ -205,13 +212,14 @@ export default function AdminLicensesPage() {
       slug: app.slug,
       name: app.name,
       description: app.description || "",
+      release_notes: app.release_notes || "",
       app_type: app.app_type || "desktop",
       category: app.category || "AI Video Studio",
       download_url: app.download_url || "#",
       download_links: existingLinks,
       required_tier: app.required_tier || "standard",
       is_active: app.is_active,
-      min_version: app.min_version || "v1.0.0",
+      min_version: cleanVer,
       os: app.os || "Windows / Mac",
       file_size: app.file_size || "-",
       badge: app.badge || "APP",
@@ -999,16 +1007,45 @@ export default function AdminLicensesPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-slate-300 font-bold mb-1">ชื่อแสดงผลบนหน้าเว็บ *</label>
-                <input
-                  type="text"
-                  required
-                  value={appForm.name}
-                  onChange={(e) => setAppForm({ ...appForm, name: e.target.value })}
-                  placeholder="เช่น MovieStudio Portable (AI Short-Film Studio)"
-                  className="w-full py-2.5 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-brand-orange"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-slate-300 font-bold mb-1">ชื่อแสดงผลบนหน้าเว็บ *</label>
+                  <input
+                    type="text"
+                    required
+                    value={appForm.name}
+                    onChange={(e) => setAppForm({ ...appForm, name: e.target.value })}
+                    placeholder="เช่น MovieStudio Portable (AI Short-Film Studio)"
+                    className="w-full py-2.5 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-brand-orange"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-brand-emerald font-bold mb-1">
+                    เวอร์ชันล่าสุด (`min_version`) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={appForm.min_version}
+                    onChange={(e) => {
+                      const nextVer = e.target.value.replace(/^v/i, "");
+                      setAppForm({
+                        ...appForm,
+                        min_version: nextVer,
+                        download_links: appForm.download_links.map((dl) => ({
+                          ...dl,
+                          version: nextVer,
+                        })),
+                      });
+                    }}
+                    placeholder="เช่น 2.1.0"
+                    className="w-full py-2.5 px-3 bg-slate-950 border border-brand-emerald/60 rounded-xl text-brand-emerald font-mono font-bold focus:outline-none focus:border-brand-emerald"
+                  />
+                  <span className="text-[10px] text-slate-400">
+                    ซิงค์แจ้งอัปเดตไปยังตัวโปรแกรมอัตโนมัติ
+                  </span>
+                </div>
               </div>
 
               <div>
@@ -1019,6 +1056,19 @@ export default function AdminLicensesPage() {
                   onChange={(e) => setAppForm({ ...appForm, description: e.target.value })}
                   placeholder="รายละเอียดฟีเจอร์และการใช้งาน..."
                   className="w-full py-2.5 px-3 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-brand-orange"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-bold mb-1">
+                  บันทึกการอัปเดตเวอร์ชันนี้ (Release Notes / Changelog)
+                </label>
+                <textarea
+                  rows={2}
+                  value={appForm.release_notes}
+                  onChange={(e) => setAppForm({ ...appForm, release_notes: e.target.value })}
+                  placeholder="เช่น v2.1.0: เพิ่มระบบแจ้งเตือนอัปเดตอัตโนมัติ, รองรับ Windows / macOS / Linux..."
+                  className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-200 focus:outline-none focus:border-brand-orange"
                 />
               </div>
 

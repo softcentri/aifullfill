@@ -42,6 +42,7 @@ export async function POST(request: Request) {
       slug,
       name,
       description,
+      release_notes,
       app_type,
       category,
       download_url,
@@ -64,8 +65,15 @@ export async function POST(request: Request) {
       .toLowerCase()
       .replace(/[^a-z0-9-_]/g, "-");
 
+    const masterVersion = String(min_version || "2.1.0").trim().replace(/^v/i, "");
+
     const cleanLinks = Array.isArray(download_links)
-      ? download_links.filter((l: any) => l && (l.url || l.label))
+      ? download_links
+          .filter((l: any) => l && (l.url || l.label))
+          .map((l: any) => ({
+            ...l,
+            version: l.version ? String(l.version).trim().replace(/^v/i, "") : masterVersion,
+          }))
       : [];
 
     const primaryUrl =
@@ -73,23 +81,30 @@ export async function POST(request: Request) {
         ? download_url
         : cleanLinks.find((l: any) => l.url && l.url !== "#")?.url || download_url || "#";
 
+    const derivedOs =
+      cleanLinks.length > 0
+        ? Array.from(new Set(cleanLinks.map((l: any) => l.os))).join(" / ")
+        : os || "Windows / Mac";
+
     const { data, error } = await auth.supabase
       .from("mcp_servers")
       .insert({
         slug: cleanSlug,
         name: String(name).trim(),
         description: description || "",
+        release_notes: release_notes || "",
         app_type: app_type || "desktop",
         category: category || "AI Video Studio",
         download_url: primaryUrl,
         download_links: cleanLinks,
         required_tier: required_tier === "premium" ? "premium" : "standard",
         is_active: is_active !== undefined ? Boolean(is_active) : true,
-        min_version: min_version || "v1.0.0",
-        os: os || "Windows / Mac",
-        file_size: file_size || "-",
+        min_version: masterVersion,
+        os: derivedOs,
+        file_size: cleanLinks[0]?.file_size || file_size || "-",
         badge: badge || "APP",
         order_number: Number(order_number) || 0,
+        updated_at: new Date().toISOString(),
       })
       .select("*")
       .single();
@@ -98,7 +113,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      message: `เพิ่มแอปพลิเคชัน "${data.name}" (${data.slug}) สำเร็จแล้ว`,
+      message: `เพิ่มแอปพลิเคชัน "${data.name}" (v${data.min_version}) สำเร็จแล้ว`,
       app: data,
     });
   } catch (err: any) {
@@ -129,18 +144,30 @@ export async function PATCH(request: Request) {
         .replace(/[^a-z0-9-_]/g, "-");
     }
 
+    if (updates.min_version) {
+      updates.min_version = String(updates.min_version).trim().replace(/^v/i, "");
+    }
+
     if (Array.isArray(updates.download_links)) {
-      updates.download_links = updates.download_links.filter((l: any) => l && (l.url || l.label));
+      const masterVer = updates.min_version;
+      updates.download_links = updates.download_links
+        .filter((l: any) => l && (l.url || l.label))
+        .map((l: any) => ({
+          ...l,
+          version: masterVer || (l.version ? String(l.version).trim().replace(/^v/i, "") : "2.1.0"),
+        }));
+
       const firstValidUrl = updates.download_links.find((l: any) => l.url && l.url !== "#")?.url;
       if (firstValidUrl) {
         updates.download_url = firstValidUrl;
       }
       if (updates.download_links.length > 0) {
         updates.os = Array.from(new Set(updates.download_links.map((l: any) => l.os))).join(" / ");
-        updates.min_version = updates.download_links[0]?.version || updates.min_version || "v1.0.0";
         updates.file_size = updates.download_links[0]?.file_size || updates.file_size || "-";
       }
     }
+
+    updates.updated_at = new Date().toISOString();
 
     const { data, error } = await auth.supabase
       .from("mcp_servers")
@@ -153,7 +180,7 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json({
       success: true,
-      message: `อัปเดตข้อมูล "${data.name}" เรียบร้อยแล้ว`,
+      message: `อัปเดตข้อมูล "${data.name}" (เวอร์ชัน ${data.min_version}) เรียบร้อยแล้ว`,
       app: data,
     });
   } catch (err: any) {
