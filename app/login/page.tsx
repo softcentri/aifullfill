@@ -29,7 +29,15 @@ function LoginForm() {
   const [fullName, setFullName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const urlError = searchParams.get("error");
+  const urlErrorDesc = searchParams.get("error_description");
+  const [errorMessage, setErrorMessage] = useState<string | null>(
+    urlError
+      ? urlErrorDesc
+        ? `ไม่สามารถยืนยันตัวตนได้: ${urlErrorDesc}`
+        : "ลิงก์ยืนยันตัวตนหรือลิงก์รีเซ็ตรหัสผ่านไม่ถูกต้อง หรือหมดอายุแล้ว กรุณาลองใหม่อีกครั้ง"
+      : null
+  );
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const [showResend, setShowResend] = useState(false);

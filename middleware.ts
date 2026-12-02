@@ -31,6 +31,30 @@ export async function middleware(request: NextRequest) {
 
   await supabase.auth.getUser();
 
+  // Fallback recovery: if Supabase redirects to "/" (Site URL) with ?code=... or ?token_hash=...&type=recovery
+  // when a specific redirectTo wasn't matched in Supabase URL allowlist, forward to /auth/callback.
+  if (request.nextUrl.pathname === "/") {
+    const code = request.nextUrl.searchParams.get("code");
+    const tokenHash = request.nextUrl.searchParams.get("token_hash");
+    const type = request.nextUrl.searchParams.get("type");
+    if (tokenHash && type) {
+      const callbackUrl = request.nextUrl.clone();
+      callbackUrl.pathname = "/auth/callback";
+      if (!callbackUrl.searchParams.get("next") && type === "recovery") {
+        callbackUrl.searchParams.set("next", "/reset-password");
+      }
+      return NextResponse.redirect(callbackUrl);
+    }
+    if (code) {
+      const callbackUrl = request.nextUrl.clone();
+      callbackUrl.pathname = "/auth/callback";
+      if (!callbackUrl.searchParams.get("next")) {
+        callbackUrl.searchParams.set("next", "/reset-password");
+      }
+      return NextResponse.redirect(callbackUrl);
+    }
+  }
+
   // Capture ?ref=CODE for Affiliate tracking (valid for 30 days)
   const refCode = request.nextUrl.searchParams.get("ref");
   if (refCode && refCode.trim().length > 0) {
