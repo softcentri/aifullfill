@@ -1159,16 +1159,34 @@ export default function MemberDashboardPage() {
                       key={app.id}
                       className="bg-slate-900 rounded-2xl p-5 border border-slate-800 flex flex-col justify-between space-y-4 tactile-card"
                     >
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase bg-teal-500/15 text-teal-300 border border-teal-500/30">
-                            {app.app_type === "web" ? "Cloud Web App" : app.os || "Desktop App"}
-                          </span>
-                          <span className="text-[10px] font-mono text-slate-400">
-                            {app.min_version || "v1.0.0"}
-                          </span>
+                      <div className="space-y-3">
+                        <div className="flex items-start gap-3">
+                          {app.cover_url && (
+                            <img
+                              src={app.cover_url}
+                              alt={app.name}
+                              className="w-14 h-14 aspect-square rounded-xl object-cover border border-slate-700 shrink-0 bg-slate-950"
+                            />
+                          )}
+                          <div className="flex-1 min-w-0 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase bg-teal-500/15 text-teal-300 border border-teal-500/30">
+                                {app.app_type === "web" ? "Cloud Web App" : app.os || "Desktop App"}
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                {Number(app.price) > 0 && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                    ฿{Number(app.price).toLocaleString()}
+                                  </span>
+                                )}
+                                <span className="text-[10px] font-mono text-slate-400">
+                                  {app.min_version || "v1.0.0"}
+                                </span>
+                              </div>
+                            </div>
+                            <h4 className="font-bold text-sm text-white truncate">{app.name}</h4>
+                          </div>
                         </div>
-                        <h4 className="font-bold text-sm text-white">{app.name}</h4>
                         <p className="text-xs text-slate-400 leading-relaxed line-clamp-3">
                           {app.description}
                         </p>
@@ -1178,6 +1196,8 @@ export default function MemberDashboardPage() {
                         {app.app_type === "web" && primaryUrl ? (
                           <a
                             href={primaryUrl}
+                            target={/^https?:\/\//i.test(primaryUrl) ? "_blank" : undefined}
+                            rel={/^https?:\/\//i.test(primaryUrl) ? "noreferrer" : undefined}
                             className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition-colors"
                           >
                             เปิดใช้งาน App →
@@ -1212,7 +1232,7 @@ export default function MemberDashboardPage() {
                           </Link>
                         )}
 
-                        {app.app_type !== "web" && (
+                        {(app.app_type !== "web" || (primaryUrl && /^https?:\/\//i.test(primaryUrl))) && (
                           <button
                             type="button"
                             onClick={() => setActiveTab("mcp-keys")}

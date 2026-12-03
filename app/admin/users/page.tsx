@@ -32,6 +32,7 @@ interface UserItem {
   subscription: {
     id: string;
     package_id?: string | null;
+    package_name?: string | null;
     tier: "standard" | "premium";
     status: string;
     interval: string;
@@ -519,6 +520,10 @@ function UsersManager() {
                 filteredUsers.map((u) => {
                   const isBuffet = u.subscription?.tier === "premium" && u.subscription?.status === "active";
                   const isStandard = u.subscription?.tier === "standard" && u.subscription?.status === "active";
+                  const packageDisplayName =
+                    u.subscription?.package_name ||
+                    packagesList.find((p) => p.id === u.subscription?.package_id)?.name ||
+                    null;
                   const isLifetime = u.subscription?.interval === "lifetime" || u.subscription?.current_period_end?.startsWith("2099");
                   const isChecked = selectedUserIds.includes(u.user_id);
 
@@ -595,11 +600,17 @@ function UsersManager() {
                           {isBuffet ? (
                             <div className="inline-flex items-center gap-1.5 py-0.5 px-2.5 rounded-full text-[10px] font-bold bg-brand-orange/20 text-brand-orange border border-brand-orange/30">
                               <Crown className="w-3 h-3" />
-                              <span>Premium (Buffet)</span>
+                              <span>{packageDisplayName || "Premium (Buffet)"}</span>
                             </div>
                           ) : isStandard ? (
                             <div className="inline-flex items-center gap-1.5 py-0.5 px-2.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                              <span>Standard</span>
+                              <span>{packageDisplayName || "Standard"}</span>
+                            </div>
+                          ) : u.subscription ? (
+                            <div className="inline-flex items-center gap-1.5 py-0.5 px-2.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-400 border border-slate-700">
+                              <span>
+                                {packageDisplayName || u.subscription.tier} ({u.subscription.status})
+                              </span>
                             </div>
                           ) : (
                             <span className="inline-block text-[11px] text-slate-500">ฟรี (Free Tier)</span>

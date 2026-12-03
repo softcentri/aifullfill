@@ -54,6 +54,8 @@ export async function POST(request: Request) {
       file_size,
       badge,
       order_number,
+      price,
+      cover_url,
     } = body;
 
     if (!slug || !name) {
@@ -104,6 +106,8 @@ export async function POST(request: Request) {
         file_size: cleanLinks[0]?.file_size || file_size || "-",
         badge: badge || "APP",
         order_number: Number(order_number) || 0,
+        price: Math.max(0, Number(price) || 0),
+        cover_url: cover_url ? String(cover_url).trim() : null,
         updated_at: new Date().toISOString(),
       })
       .select("*")
@@ -146,6 +150,14 @@ export async function PATCH(request: Request) {
 
     if (updates.min_version) {
       updates.min_version = String(updates.min_version).trim().replace(/^v/i, "");
+    }
+
+    if (updates.price !== undefined) {
+      updates.price = Math.max(0, Number(updates.price) || 0);
+    }
+
+    if (updates.cover_url !== undefined) {
+      updates.cover_url = updates.cover_url ? String(updates.cover_url).trim() : null;
     }
 
     if (Array.isArray(updates.download_links)) {

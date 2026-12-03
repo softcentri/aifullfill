@@ -49,6 +49,8 @@ interface DesktopTool {
   downloadLinks?: ToolDownloadLink[];
   badge?: string;
   requiredTier: "standard" | "premium";
+  price?: number;
+  coverUrl?: string | null;
 }
 
 interface WebAppItem {
@@ -59,6 +61,8 @@ interface WebAppItem {
   url: string;
   badge: string;
   requiredTier: "standard" | "premium";
+  price?: number;
+  coverUrl?: string | null;
 }
 
 interface AiGemItem {
@@ -71,130 +75,6 @@ interface AiGemItem {
   targetModel: string;
   requiredTier: "standard" | "premium";
 }
-
-const DESKTOP_TOOLS: DesktopTool[] = [
-  {
-    id: "moviestudio-portable",
-    slug: "moviestudio-portable",
-    name: "MovieStudio Portable (AI Short-Film Studio)",
-    category: "AI Video Studio",
-    description: "สตูดิโอสร้างหนังสั้น AI แบบ Portable รันบนเครื่องของคุณ (เขียนบท, แตก Shot, เจนภาพ/วิดีโอ, รวมไฟล์) ยืนยันสิทธิ์ด้วย API Key จากหน้า Dashboard พร้อม Offline Cache 12 ชม.",
-    version: "v1.0.0",
-    os: "Windows (Portable .zip)",
-    fileSize: "Portable ZIP",
-    downloadUrl: "#",
-    badge: "PORTABLE",
-    requiredTier: "standard",
-  },
-  {
-    id: "dt-1",
-    name: "FastMark: ใส่ลายน้ำและแปลงวิดีโอ 60 FPS",
-    category: "Video & Media",
-    description: "โปรแกรมตัดต่อและประทับลายน้ำลงบนคลิปวิดีโอจำนวนมากแบบ Batch ประมวลผลเร็วด้วย GPU",
-    version: "v1.4.0",
-    os: "Windows / Mac",
-    fileSize: "48.2 MB",
-    requiredTier: "standard",
-  },
-  {
-    id: "dt-2",
-    name: "AI Video Upscaler 4K Pro",
-    category: "Video & Media",
-    description: "ขยายความละเอียดวิดีโอเก่าหรือคลิปความละเอียดต่ำให้คมชัดระดับ 4K ด้วย AI โดยภาพไม่แตก",
-    version: "v2.1.0",
-    os: "Windows (NVIDIA GPU)",
-    fileSize: "124.0 MB",
-    requiredTier: "premium",
-  },
-  {
-    id: "dt-3",
-    name: "OmniVoice TTS Studio Desktop",
-    category: "Audio & Voice",
-    description: "เครื่องมือเจนเสียงบรรยายภาษาไทยพร้อมระบบตัดแบ่งวรรคตอนและปรับโทนอารมณ์ในเครื่องของคุณ",
-    version: "v1.0.8",
-    os: "Windows / Mac",
-    fileSize: "65.5 MB",
-    requiredTier: "standard",
-  },
-  {
-    id: "dt-4",
-    name: "Master SEO & Keyword Explorer",
-    category: "Marketing",
-    description: "โปรแกรมสแกนคีย์เวิร์ด ค้นหาช่องว่างคู่แข่ง และวิเคราะห์แนวโน้มการค้นหาใน Google Search",
-    version: "v1.2.2",
-    os: "Windows",
-    fileSize: "32.0 MB",
-    requiredTier: "standard",
-  },
-  {
-    id: "dt-5",
-    name: "Clip2Cut AI: ตัดคลิปไฮไลต์อัตโนมัติ",
-    category: "Video & Media",
-    description: "ฟังเสียงพูดในวิดีโอยาว ตรวจจับช่วงตื่นเต้น และตัดเป็นคลิปสั้นแนวตั้งสำหรับ TikTok ทันที",
-    version: "v1.1.5",
-    os: "Windows / Mac",
-    fileSize: "88.0 MB",
-    requiredTier: "premium",
-  },
-  {
-    id: "dt-6",
-    name: "Vibe Coding Studio Local Server",
-    category: "Developer",
-    description: "เครื่องมือจำลอง Local Web Server พร้อมระบบ Auto-reload และเชื่อมต่อ Claude Code ในคลิกเดียว",
-    version: "v2.0.0",
-    os: "Windows / Mac / Linux",
-    fileSize: "18.5 MB",
-    requiredTier: "premium",
-  },
-];
-
-const WEB_APPS: WebAppItem[] = [
-  {
-    id: "wa-moviestudio",
-    name: "MovieStudio Cloud (AI Short-Film Studio)",
-    category: "AI Video Studio",
-    description: "สตูดิโอสร้างหนังสั้น AI ครบวงจร (เขียนบท, แตก Shot, เจนภาพ/วิดีโอผ่าน Colab ของคุณ + Local Client รวมไฟล์)",
-    url: "/api/tools/moviestudio-sso",
-    badge: "APP",
-    requiredTier: "standard",
-  },
-  {
-    id: "wa-1",
-    name: "Shopee Keyword & Price Tracker",
-    category: "E-Commerce",
-    description: "เว็บแอปพลิเคชันวิเคราะห์แนวโน้มราคาสินค้าและคำค้นยอดฮิตใน Shopee แบบ Real-time",
-    url: "#",
-    badge: "HOT",
-    requiredTier: "standard",
-  },
-  {
-    id: "wa-2",
-    name: "Viral Thumbnail Concept Generator",
-    category: "Creative",
-    description: "เครื่องมือวางโครงสร้างปก YouTube ช่วยจัดวางตัวหนังสือและใบหน้าให้สะกดสายตา",
-    url: "#",
-    badge: "NEW",
-    requiredTier: "standard",
-  },
-  {
-    id: "wa-3",
-    name: "AI Prompt Formatter & Optimizer",
-    category: "AI Tools",
-    description: "ช่วยขัดเกลาและปรับแต่งคำสั่ง Prompt ให้มีโครงสร้างถูกต้อง ได้ผลลัพธ์จาก AI แม่นยำขึ้น 3 เท่า",
-    url: "#",
-    badge: "FREE",
-    requiredTier: "standard",
-  },
-  {
-    id: "wa-4",
-    name: "LINE Slip Verifier Cloud",
-    category: "Automation",
-    description: "ระบบสแกนตรวจสอบสลิปโอนเงินธนาคารผ่าน LINE อัตโนมัติ ป้องกันสลิปปลอมหรือใช้ซ้ำ",
-    url: "#",
-    badge: "VIP",
-    requiredTier: "premium",
-  },
-];
 
 const AI_GEMS: AiGemItem[] = [
   // Video Group
@@ -294,6 +174,12 @@ export default function ToolsPage() {
   const [allowedGems, setAllowedGems] = useState<AiGemItem[]>([]);
   const [loadingTools, setLoadingTools] = useState(true);
   const [hasPackageAccess, setHasPackageAccess] = useState(false);
+  const [flowPassword, setFlowPassword] = useState<{
+    password: string;
+    weekIdx: number;
+    nextResetBkk: string;
+  } | null>(null);
+  const [copiedFlowPass, setCopiedFlowPass] = useState(false);
 
   // ดึงข้อมูล App และสิทธิ์แพ็กเกจของผู้ใช้ เพื่อแสดงเฉพาะโปรแกรม/เครื่องมือตามสิทธิ์ใน Package เท่านั้น
   useEffect(() => {
@@ -305,6 +191,7 @@ export default function ToolsPage() {
         const isAdmin = Boolean(ent?.isAdmin);
         const hasSub = Boolean(ent?.hasActiveSubscription);
         setHasPackageAccess(isAdmin || hasSub);
+        setFlowPassword((isAdmin || hasSub) && ent?.flowPassword ? ent.flowPassword : null);
 
         if (!isAdmin && !hasSub) {
           setDesktopTools([]);
@@ -330,34 +217,9 @@ export default function ToolsPage() {
           return allowedSlugs.has(slug);
         };
 
-        // รวม Desktop Apps จากค่าเริ่มต้น + ฐานข้อมูล แล้วกรองตามสิทธิ์ Package
-        const mergedDesktop: DesktopTool[] = DESKTOP_TOOLS.map((item) => {
-          const match = dbApps.find(
-            (a: any) => a.app_type === "desktop" && (a.slug === item.slug || a.slug === item.id)
-          );
-          if (!match) return item;
-          return {
-            ...item,
-            name: match.name || item.name,
-            category: match.category || item.category,
-            description: match.description || item.description,
-            releaseNotes: match.release_notes || item.releaseNotes,
-            version: match.min_version || item.version,
-            os: match.os || item.os,
-            fileSize: match.file_size || item.fileSize,
-            downloadUrl: match.download_url || item.downloadUrl,
-            downloadLinks: Array.isArray(match.download_links) ? match.download_links : item.downloadLinks,
-            badge: match.badge || item.badge,
-            requiredTier: match.required_tier || item.requiredTier,
-          };
-        });
-
-        const newDesktopFromDb: DesktopTool[] = dbApps
-          .filter(
-            (a: any) =>
-              a.app_type === "desktop" &&
-              !mergedDesktop.some((u) => u.slug === a.slug || u.id === a.slug)
-          )
+        // ดึง Desktop Apps จากฐานข้อมูลจริงเท่านั้น แล้วกรองตามสิทธิ์ Package
+        const desktopFromDb: DesktopTool[] = dbApps
+          .filter((a: any) => a.app_type === "desktop")
           .map((a: any) => ({
             id: a.slug,
             slug: a.slug,
@@ -372,40 +234,17 @@ export default function ToolsPage() {
             downloadLinks: Array.isArray(a.download_links) ? a.download_links : [],
             badge: a.badge || "APP",
             requiredTier: a.required_tier || "standard",
+            price: Number(a.price) || 0,
+            coverUrl: a.cover_url || null,
           }));
 
         setDesktopTools(
-          [...newDesktopFromDb, ...mergedDesktop].filter((t) =>
-            isAppAllowed(t.slug || t.id, t.requiredTier)
-          )
+          desktopFromDb.filter((t) => isAppAllowed(t.slug || t.id, t.requiredTier))
         );
 
-        // รวม Web Apps แล้วกรองตามสิทธิ์ Package
-        const mergedWeb: WebAppItem[] = WEB_APPS.map((item) => {
-          const match = dbApps.find(
-            (a: any) =>
-              a.app_type === "web" &&
-              (a.slug === item.id || (a.slug === "moviestudio-cloud" && item.id === "wa-moviestudio"))
-          );
-          if (!match) return item;
-          return {
-            ...item,
-            name: match.name || item.name,
-            category: match.category || item.category,
-            description: match.description || item.description,
-            url: match.download_url || item.url,
-            badge: match.badge || item.badge,
-            requiredTier: match.required_tier || item.requiredTier,
-          };
-        });
-
-        const newWebFromDb: WebAppItem[] = dbApps
-          .filter(
-            (a: any) =>
-              a.app_type === "web" &&
-              a.slug !== "moviestudio-cloud" &&
-              !mergedWeb.some((u) => u.id === a.slug)
-          )
+        // ดึง Web Apps จากฐานข้อมูลจริงเท่านั้น แล้วกรองตามสิทธิ์ Package
+        const webFromDb: WebAppItem[] = dbApps
+          .filter((a: any) => a.app_type === "web")
           .map((a: any) => ({
             id: a.slug,
             name: a.name,
@@ -414,14 +253,11 @@ export default function ToolsPage() {
             url: a.download_url || "#",
             badge: a.badge || "APP",
             requiredTier: a.required_tier || "standard",
+            price: Number(a.price) || 0,
+            coverUrl: a.cover_url || null,
           }));
 
-        setWebApps(
-          [...newWebFromDb, ...mergedWeb].filter((w) => {
-            const appSlug = w.id === "wa-moviestudio" ? "moviestudio-cloud" : w.id;
-            return isAppAllowed(appSlug, w.requiredTier);
-          })
-        );
+        setWebApps(webFromDb.filter((w) => isAppAllowed(w.id, w.requiredTier)));
 
         // กรอง AI Gems ตาม extra_tools ใน Package
         const extraTools: string[] = Array.isArray(ent?.extraTools) ? ent.extraTools : [];
@@ -603,20 +439,36 @@ export default function ToolsPage() {
                     key={tool.id}
                     className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden hover:shadow-xl hover:border-brand-emerald/40 transition-all flex flex-col justify-between group tactile-card"
                   >
+                    {tool.coverUrl && (
+                      <div className="aspect-square w-full overflow-hidden bg-slate-950 border-b border-slate-800">
+                        <img
+                          src={tool.coverUrl}
+                          alt={tool.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      </div>
+                    )}
                     <div className="p-5 space-y-3">
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
                           {tool.category}
                         </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                            isPremium
-                              ? "bg-brand-orange text-white"
-                              : "bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/30"
-                          }`}
-                        >
-                          {isPremium ? "PREMIUM" : "STANDARD"}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {Number(tool.price) > 0 && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                              ฿{Number(tool.price).toLocaleString()}
+                            </span>
+                          )}
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                              isPremium
+                                ? "bg-brand-orange text-white"
+                                : "bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/30"
+                            }`}
+                          >
+                            {isPremium ? "PREMIUM" : "STANDARD"}
+                          </span>
+                        </div>
                       </div>
 
                       <h3 className="font-bold text-sm text-white group-hover:text-brand-emerald transition-colors line-clamp-1">
@@ -689,20 +541,83 @@ export default function ToolsPage() {
               </div>
             </div>
 
+            {/* รหัสผ่านหมุนเวียนรายสัปดาห์สำหรับแอป Google Flow (แสดงเฉพาะสมาชิกที่มีสิทธิ์ Active) */}
+            {hasPackageAccess && flowPassword && (
+              <div className="bg-gradient-to-r from-indigo-950/90 via-slate-900 to-slate-900 border border-indigo-500/40 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                      <KeyRound className="w-3 h-3" />
+                      Google Flow Weekly Password
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      รีเซ็ตทุกวันจันทร์ 00:00 น. (รอบถัดไป: {flowPassword.nextResetBkk})
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300">
+                    คัดลอกรหัสผ่านประจำสัปดาห์นี้ไปกรอกเพื่อปลดล็อกแอป Google Flow ทั้ง 5 ตัวได้ทันที
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <div className="px-4 py-2 rounded-xl bg-slate-950 border border-indigo-500/40 font-mono font-black text-base tracking-widest text-brand-emerald select-all">
+                    {flowPassword.password}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(flowPassword.password);
+                      setCopiedFlowPass(true);
+                      setTimeout(() => setCopiedFlowPass(false), 2000);
+                    }}
+                    className="px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-sm"
+                  >
+                    {copiedFlowPass ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-brand-emerald" />
+                        <span>คัดลอกแล้ว</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>คัดลอกรหัส</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               {filteredWeb.map((app) => (
                 <div
                   key={app.id}
-                  className="bg-slate-900 rounded-2xl p-5 border border-slate-800 hover:shadow-lg hover:border-indigo-400 transition-all flex flex-col justify-between group tactile-card"
+                  className="bg-slate-900 rounded-2xl overflow-hidden border border-slate-800 hover:shadow-lg hover:border-indigo-400 transition-all flex flex-col justify-between group tactile-card"
                 >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
+                  {app.coverUrl && (
+                    <div className="aspect-square w-full overflow-hidden bg-slate-950 border-b border-slate-800">
+                      <img
+                        src={app.coverUrl}
+                        alt={app.name}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    </div>
+                  )}
+                  <div className="p-5 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
                         {app.category}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-brand-emerald text-slate-950">
-                        {app.badge}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {Number(app.price) > 0 && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                            ฿{Number(app.price).toLocaleString()}
+                          </span>
+                        )}
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-brand-emerald text-slate-950">
+                          {app.badge}
+                        </span>
+                      </div>
                     </div>
 
                     <h3 className="font-bold text-sm text-white group-hover:text-indigo-400 transition-colors">
@@ -714,11 +629,35 @@ export default function ToolsPage() {
                     </p>
                   </div>
 
-                  <div className="pt-5 mt-2 border-t border-slate-800">
+                  <div className="px-5 pb-5 pt-4 border-t border-slate-800 space-y-2">
+                    {hasPackageAccess &&
+                      flowPassword &&
+                      (app.id.startsWith("flow-") || /flow\.google\.com/i.test(app.url)) && (
+                        <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950 border border-indigo-500/30 text-[11px]">
+                          <span className="text-slate-400">รหัสปลดล็อก:</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(flowPassword.password);
+                              setCopiedFlowPass(true);
+                              setTimeout(() => setCopiedFlowPass(false), 2000);
+                            }}
+                            className="font-mono font-extrabold text-brand-emerald hover:text-emerald-300 flex items-center gap-1"
+                            title="คลิกเพื่อคัดลอกรหัส"
+                          >
+                            <span>{flowPassword.password}</span>
+                            <Copy className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
                     <button
                       onClick={() => {
                         if (app.url && app.url !== "#") {
-                          window.location.href = app.url;
+                          if (/^https?:\/\//i.test(app.url)) {
+                            window.open(app.url, "_blank", "noopener,noreferrer");
+                          } else {
+                            window.location.href = app.url;
+                          }
                         } else {
                           alert(`กำลังเปิดเข้าสู่ระบบ ${app.name} ผ่าน SSO...`);
                         }

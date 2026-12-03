@@ -21,6 +21,7 @@ import {
   ExternalLink,
   DollarSign,
   Package,
+  Layers,
 } from "lucide-react";
 
 export default function AdminLayout({
@@ -142,9 +143,14 @@ export default function AdminLayout({
       icon: Users,
     },
     {
-      name: "จัดการ App & คุมสิทธิ์เครื่อง (Apps & Licenses)",
+      name: "จัดการ App (App Catalog)",
+      href: "/admin/apps",
+      icon: Layers,
+    },
+    {
+      name: "คุมสิทธิ์ & เครื่อง (Licenses)",
       href: "/admin/licenses",
-      icon: Laptop,
+      icon: KeyRound,
     },
     {
       name: "จัดการคอร์สเรียน (Courses)",

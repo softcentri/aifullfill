@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
+import { getWeeklyFlowPassword } from "@/lib/flow-password";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +58,7 @@ export async function GET() {
           "priority_support",
         ],
         keyAllowedTools: null,
+        flowPassword: getWeeklyFlowPassword(),
       });
     }
 
@@ -133,6 +135,7 @@ export async function GET() {
           .filter(Boolean),
         extraTools: Array.isArray(pkg?.extra_tools) ? pkg.extra_tools : [],
         keyAllowedTools: userKey?.allowed_tools || null,
+        flowPassword: getWeeklyFlowPassword(),
       });
     }
 
@@ -154,6 +157,7 @@ export async function GET() {
         : ["mcp_server", "ai_gems_basic", "prompt_library"],
       keyAllowedTools: userKey?.allowed_tools || null,
       legacyTierFallback: true,
+      flowPassword: getWeeklyFlowPassword(),
     });
   } catch (err: any) {
     console.error("GET /api/me/entitlements error:", err);

@@ -18,11 +18,17 @@ export async function GET() {
 
     if (pErr) throw pErr;
 
-    // 2. ดึง Subscriptions ทั้งหมด
-    const { data: subscriptions, error: sErr } = await supabase
-      .from("user_subscriptions")
-      .select("*")
-      .order("created_at", { ascending: false });
+    // 2. ดึง Subscriptions ทั้งหมด และรายการ Packages ทั้งหมด
+    const [{ data: subscriptions }, { data: packages }] = await Promise.all([
+      supabase
+        .from("user_subscriptions")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      supabase.from("packages").select("id, name, slug, tier"),
+    ]);
+
+    const pkgMap = new Map<string, any>();
+    (packages || []).forEach((pkg: any) => pkgMap.set(pkg.id, pkg));
 
     // 3. ดึง API Keys & Devices ทั้งหมด
     const { data: apiKeys, error: kErr } = await supabase
@@ -32,7 +38,10 @@ export async function GET() {
 
     // รวมข้อมูลเป็นรายการ User ครบวงจร
     const users = (profiles || []).map((p: any) => {
-      const sub = (subscriptions || []).find((s: any) => s.user_id === p.user_id);
+      const sub =
+        (subscriptions || []).find((s: any) => s.user_id === p.user_id && s.status === "active") ||
+        (subscriptions || []).find((s: any) => s.user_id === p.user_id);
+      const pkg = sub?.package_id ? pkgMap.get(sub.package_id) : null;
       const key = (apiKeys || []).find((k: any) => k.user_id === p.user_id);
       const devices = Array.isArray(key?.devices) ? key.devices : [];
 
@@ -47,6 +56,8 @@ export async function GET() {
         subscription: sub
           ? {
               id: sub.id,
+              package_id: sub.package_id || null,
+              package_name: pkg?.name || null,
               tier: sub.tier,
               status: sub.status,
               interval: sub.interval,
