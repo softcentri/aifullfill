@@ -56,6 +56,9 @@ export async function POST(request: Request) {
       order_number,
       price,
       cover_url,
+      detail_content,
+      detail_video_url,
+      detail_images,
     } = body;
 
     if (!slug || !name) {
@@ -108,6 +111,11 @@ export async function POST(request: Request) {
         order_number: Number(order_number) || 0,
         price: Math.max(0, Number(price) || 0),
         cover_url: cover_url ? String(cover_url).trim() : null,
+        detail_content: detail_content ? String(detail_content).trim() : null,
+        detail_video_url: detail_video_url ? String(detail_video_url).trim() : null,
+        detail_images: Array.isArray(detail_images)
+          ? detail_images.map((u: any) => String(u || "").trim()).filter(Boolean)
+          : [],
         updated_at: new Date().toISOString(),
       })
       .select("*")
@@ -158,6 +166,20 @@ export async function PATCH(request: Request) {
 
     if (updates.cover_url !== undefined) {
       updates.cover_url = updates.cover_url ? String(updates.cover_url).trim() : null;
+    }
+
+    if (updates.detail_content !== undefined) {
+      updates.detail_content = updates.detail_content ? String(updates.detail_content).trim() : null;
+    }
+
+    if (updates.detail_video_url !== undefined) {
+      updates.detail_video_url = updates.detail_video_url ? String(updates.detail_video_url).trim() : null;
+    }
+
+    if (updates.detail_images !== undefined) {
+      updates.detail_images = Array.isArray(updates.detail_images)
+        ? updates.detail_images.map((u: any) => String(u || "").trim()).filter(Boolean)
+        : [];
     }
 
     if (Array.isArray(updates.download_links)) {

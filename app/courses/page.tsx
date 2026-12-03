@@ -36,6 +36,7 @@ interface CourseItem {
   rating: number;
   review_count: number;
   is_bestseller?: boolean;
+  hasAccess?: boolean;
 }
 
 // ข้อมูล 9 คอร์สหลักตาม Master Roadmap ของอาจารย์อั๋น
@@ -218,12 +219,6 @@ export default function CoursesPage() {
           setUserSubscription(sub);
         }
 
-        // ถ้ายังไม่มีสิทธิ์แพ็กเกจ (และไม่ใช่ Admin) ไม่แสดงรายการคอร์ส
-        if (ent && !ent.isAdmin && !ent.hasActiveSubscription) {
-          setCourses([]);
-          return;
-        }
-
         const { data: dbCourses, error } = await supabase
           .from("courses")
           .select(`
@@ -243,21 +238,12 @@ export default function CoursesPage() {
           .order("order_number", { ascending: true });
 
         if (!error && dbCourses && dbCourses.length > 0) {
-          let allowedDbCourses = dbCourses;
+          const isAdmin = Boolean(ent?.isAdmin);
+          const hasSub = Boolean(ent?.hasActiveSubscription);
+          const includeAll = isAdmin || Boolean(ent?.includeAllCourses);
+          const allowedSet = new Set<string>(ent?.allowedCourseIds || []);
 
-          // กรองคอร์สตามสิทธิ์ที่กำหนดไว้ใน Package ของผู้ใช้งานเท่านั้น
-          if (ent && !ent.isAdmin && !ent.includeAllCourses) {
-            if (ent.legacyTierFallback) {
-              allowedDbCourses = dbCourses.filter(
-                (c: any) => ent.tier === "premium" || c.required_tier === "standard"
-              );
-            } else {
-              const allowedSet = new Set(ent.allowedCourseIds || []);
-              allowedDbCourses = dbCourses.filter((c: any) => allowedSet.has(c.id));
-            }
-          }
-
-          const mappedCourses: CourseItem[] = allowedDbCourses.map((c: any) => {
+          const mappedCourses: CourseItem[] = dbCourses.map((c: any) => {
             const episodes = c.course_episodes || [];
             const totalMinutes = episodes.reduce((acc: number, curr: any) => acc + (curr.duration_minutes || 0), 0);
             const freeCount = episodes.filter((ep: any) => ep.is_free_preview).length;
@@ -269,6 +255,15 @@ export default function CoursesPage() {
               cat = "Automations & Local AI";
             } else if (c.slug.includes("401")) {
               cat = "Lean Monetization";
+            }
+
+            let hasAccess = false;
+            if (isAdmin || (hasSub && includeAll)) {
+              hasAccess = true;
+            } else if (hasSub) {
+              hasAccess = ent?.legacyTierFallback
+                ? ent.tier === "premium" || c.required_tier === "standard"
+                : allowedSet.has(c.id);
             }
 
             return {
@@ -285,6 +280,7 @@ export default function CoursesPage() {
               rating: 4.9,
               review_count: 450 + Math.floor(Math.random() * 200),
               is_bestseller: c.slug.includes("101") || c.slug.includes("202") || c.slug.includes("401"),
+              hasAccess,
             };
           });
 
@@ -525,8 +521,7 @@ export default function CoursesPage() {
 // =========================================================================
 function CourseCard({ course, userSub }: { course: CourseItem; userSub: any }) {
   const isPremiumCourse = course.required_tier === "premium";
-  
-  const hasAccess = Boolean(userSub);
+  const hasAccess = Boolean(course.hasAccess ?? userSub);
 
   return (
     <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden hover:shadow-xl hover:border-brand-emerald/50 transition-all duration-300 flex flex-col group tactile-card">
@@ -598,9 +593,16 @@ function CourseCard({ course, userSub }: { course: CourseItem; userSub: any }) {
 
         {/* Card Footer Action (Smart Access) */}
         <div className="pt-3 border-t border-slate-800 flex items-center justify-between">
-          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/30">
-            บุฟเฟต์
-          </span>
+          {hasAccess ? (
+            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/30">
+              ปลดล็อกแล้ว
+            </span>
+          ) : (
+            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 inline-flex items-center gap-1">
+              <Lock className="w-3 h-3 text-brand-orange" />
+              เฉพาะสมาชิก
+            </span>
+          )}
 
           <Link
             href={`/courses/${course.slug}`}
@@ -608,7 +610,7 @@ function CourseCard({ course, userSub }: { course: CourseItem; userSub: any }) {
               hasAccess ? "text-brand-emerald hover:text-emerald-300" : "text-slate-200 hover:text-brand-orange"
             }`}
           >
-            <span>{hasAccess ? "เข้าเรียน ✓" : course.free_preview_count > 0 ? "ดูฟรี 1 ตอน" : "เข้าเรียน"}</span>
+            <span>{hasAccess ? "เข้าเรียน ✓" : course.free_preview_count > 0 ? "ดูรายละเอียด / ทดลองเรียน" : "ดูรายละเอียด"}</span>
             <ArrowRight className="w-3.5 h-3.5 group-hover/btn:translate-x-0.5 transition-transform" />
           </Link>
         </div>

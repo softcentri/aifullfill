@@ -51,6 +51,9 @@ interface AppCatalogItem {
   order_number: number;
   price?: number;
   cover_url?: string | null;
+  detail_content?: string | null;
+  detail_video_url?: string | null;
+  detail_images?: string[];
 }
 
 interface PackageOption {
@@ -121,9 +124,14 @@ export default function AdminAppsPage() {
     order_number: 1,
     price: 0,
     cover_url: "",
+    detail_content: "",
+    detail_video_url: "",
+    detail_images: [] as string[],
   });
   const [isSavingApp, setIsSavingApp] = useState(false);
   const [isUploadingCover, setIsUploadingCover] = useState(false);
+  const [isUploadingDetailImg, setIsUploadingDetailImg] = useState(false);
+  const [detailImageInput, setDetailImageInput] = useState("");
   const [customCategories, setCustomCategories] = useState<Array<{ value: string; label: string }>>([]);
   const [addingNewCategory, setAddingNewCategory] = useState(false);
   const [newCategoryInput, setNewCategoryInput] = useState("");
@@ -190,7 +198,11 @@ export default function AdminAppsPage() {
       order_number: apps.length + 1,
       price: 0,
       cover_url: "",
+      detail_content: "",
+      detail_video_url: "",
+      detail_images: [],
     });
+    setDetailImageInput("");
     setAppModalOpen(true);
   };
 
@@ -233,8 +245,53 @@ export default function AdminAppsPage() {
       order_number: app.order_number || 1,
       price: Number(app.price) || 0,
       cover_url: app.cover_url || "",
+      detail_content: app.detail_content || "",
+      detail_video_url: app.detail_video_url || "",
+      detail_images: Array.isArray(app.detail_images) ? app.detail_images : [],
     });
+    setDetailImageInput("");
     setAppModalOpen(true);
+  };
+
+  const handleUploadDetailImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      showAlert("error", "กรุณาเลือกไฟล์รูปภาพเท่านั้น");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showAlert("error", "ขนาดไฟล์ภาพต้องไม่เกิน 5 MB");
+      return;
+    }
+    setIsUploadingDetailImg(true);
+    try {
+      const supabase = createClient();
+      const ext = file.name.split(".").pop()?.toLowerCase() || "png";
+      const safeSlug = (appForm.slug || "app")
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-_]/g, "-");
+      const filePath = `details/${safeSlug}-${Date.now()}.${ext}`;
+
+      const { error: uploadErr } = await supabase.storage
+        .from("app-covers")
+        .upload(filePath, file, { upsert: true });
+
+      if (uploadErr) throw uploadErr;
+
+      const { data: urlData } = supabase.storage.from("app-covers").getPublicUrl(filePath);
+      setAppForm((prev) => ({
+        ...prev,
+        detail_images: [...prev.detail_images, urlData.publicUrl],
+      }));
+      showAlert("success", "อัปโหลดภาพประกอบรายละเอียดเรียบร้อยแล้ว");
+    } catch (err: any) {
+      showAlert("error", err.message || "อัปโหลดภาพไม่สำเร็จ");
+    } finally {
+      setIsUploadingDetailImg(false);
+      e.target.value = "";
+    }
   };
 
   const handleUploadAppCover = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1099,6 +1156,129 @@ export default function AdminAppsPage() {
                   placeholder="เช่น v1.0.0: เปิดตัวระบบใหม่..."
                   className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-200 focus:outline-none focus:border-brand-orange"
                 />
+              </div>
+
+              {/* หน้ารายละเอียด Sale Page (ข้อความ, ภาพ, คลิปวีดีโอ) */}
+              <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="block text-slate-200 font-bold">
+                    หน้ารายละเอียด / Sale Page (ข้อความ, ภาพ, คลิปวิดีโอ)
+                  </label>
+                  <span className="text-[10px] text-slate-400">
+                    แสดงให้ทุกคนอ่านได้ใน `/tools/{appForm.slug || "slug"}`
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-slate-300 font-bold mb-1">
+                    ลิงก์คลิปวิดีโอสาธิต / รีวิว (YouTube หรือ MP4 URL)
+                  </label>
+                  <input
+                    type="text"
+                    value={appForm.detail_video_url}
+                    onChange={(e) =>
+                      setAppForm({ ...appForm, detail_video_url: e.target.value })
+                    }
+                    placeholder="เช่น https://www.youtube.com/watch?v=... หรือ https://.../demo.mp4"
+                    className="w-full py-2 px-3 bg-slate-900 border border-slate-800 rounded-xl text-white font-mono text-[11px] focus:outline-none focus:border-brand-orange"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-300 font-bold mb-1">
+                    รายละเอียดแบบเต็ม / จุดเด่น / วิธีใช้งาน (ข้อความ)
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={appForm.detail_content}
+                    onChange={(e) =>
+                      setAppForm({ ...appForm, detail_content: e.target.value })
+                    }
+                    placeholder="เขียนอธิบายฟีเจอร์ จุดเด่น ตัวอย่างการใช้งาน เพื่อปิดการขายบนหน้ารายละเอียด..."
+                    className="w-full py-2 px-3 bg-slate-900 border border-slate-800 rounded-xl text-slate-200 focus:outline-none focus:border-brand-orange"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block text-slate-300 font-bold">
+                      ภาพตัวอย่าง / Screenshot เพิ่มเติม ({appForm.detail_images.length} รูป)
+                    </label>
+                    <label className="cursor-pointer px-3 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 font-bold text-[11px] inline-flex items-center gap-1.5">
+                      {isUploadingDetailImg ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isUploadingDetailImg ? "กำลังอัปโหลด..." : "+ อัปโหลดภาพประกอบ"}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        className="hidden"
+                        disabled={isUploadingDetailImg}
+                        onChange={handleUploadDetailImage}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={detailImageInput}
+                      onChange={(e) => setDetailImageInput(e.target.value)}
+                      placeholder="หรือวาง URL รูปภาพแล้วกดเพิ่ม..."
+                      className="flex-1 py-1.5 px-2.5 bg-slate-900 border border-slate-800 rounded-lg text-white font-mono text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const clean = detailImageInput.trim();
+                        if (clean) {
+                          setAppForm((prev) => ({
+                            ...prev,
+                            detail_images: [...prev.detail_images, clean],
+                          }));
+                          setDetailImageInput("");
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold text-[11px]"
+                    >
+                      + เพิ่มรูป
+                    </button>
+                  </div>
+
+                  {appForm.detail_images.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {appForm.detail_images.map((imgUrl, idx) => (
+                        <div
+                          key={idx}
+                          className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-700 bg-slate-900 group"
+                        >
+                          <img
+                            src={imgUrl}
+                            alt={`Detail ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAppForm((prev) => ({
+                                ...prev,
+                                detail_images: prev.detail_images.filter((_, i) => i !== idx),
+                              }))
+                            }
+                            className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/80 text-rose-400 flex items-center justify-center text-[10px] font-bold opacity-90 hover:opacity-100"
+                            title="ลบรูป"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

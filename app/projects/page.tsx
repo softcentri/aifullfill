@@ -17,7 +17,8 @@ import {
   BookOpen, 
   FileCode, 
   Copy,
-  Check
+  Check,
+  Lock
 } from "lucide-react";
 
 interface ProjectItem {
@@ -151,29 +152,35 @@ export default function ProjectsPage() {
   const [selectedTier, setSelectedTier] = useState<"all" | "standard" | "premium">("all");
   const [selectedModalProject, setSelectedModalProject] = useState<ProjectItem | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
-  const [allowedProjects, setAllowedProjects] = useState<ProjectItem[]>([]);
+  const [allowedProjectSlugs, setAllowedProjectSlugs] = useState<Set<string>>(new Set());
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loadingProjects, setLoadingProjects] = useState(true);
 
   useEffect(() => {
     fetch("/api/me/entitlements")
       .then((res) => (res.ok ? res.json() : null))
       .then((ent) => {
+        setIsAuthenticated(Boolean(ent?.isAuthenticated));
         if (!ent || (!ent.isAdmin && !ent.hasActiveSubscription)) {
-          setAllowedProjects([]);
+          setAllowedProjectSlugs(new Set());
           return;
         }
         const extraTools: string[] = Array.isArray(ent.extraTools) ? ent.extraTools : [];
         if (ent.isAdmin || extraTools.includes("source_code_all")) {
-          setAllowedProjects(ALL_PROJECTS);
+          setAllowedProjectSlugs(new Set(ALL_PROJECTS.map((p) => p.slug)));
         } else if (ent.legacyTierFallback) {
-          setAllowedProjects(
-            ALL_PROJECTS.filter((p) => ent.tier === "premium" || p.requiredTier === "standard")
+          setAllowedProjectSlugs(
+            new Set(
+              ALL_PROJECTS.filter((p) => ent.tier === "premium" || p.requiredTier === "standard").map(
+                (p) => p.slug
+              )
+            )
           );
         } else {
-          setAllowedProjects([]);
+          setAllowedProjectSlugs(new Set());
         }
       })
-      .catch(() => setAllowedProjects([]))
+      .catch(() => setAllowedProjectSlugs(new Set()))
       .finally(() => setLoadingProjects(false));
   }, []);
 
@@ -186,7 +193,7 @@ export default function ProjectsPage() {
     { id: "web-app", name: "Web Application" },
   ];
 
-  const filteredProjects = allowedProjects.filter((proj) => {
+  const filteredProjects = ALL_PROJECTS.filter((proj) => {
     const matchQuery =
       proj.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       proj.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -394,10 +401,23 @@ export default function ProjectsPage() {
 
                   <button
                     onClick={() => setSelectedModalProject(project)}
-                    className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-brand-orange to-amber-500 hover:from-brand-orange-hover hover:to-amber-600 transition-all flex items-center gap-1.5 shadow-md shadow-brand-orange/20"
+                    className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-md ${
+                      allowedProjectSlugs.has(project.slug)
+                        ? "text-white bg-gradient-to-r from-brand-orange to-amber-500 hover:from-brand-orange-hover hover:to-amber-600 shadow-brand-orange/20"
+                        : "text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700"
+                    }`}
                   >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>ดูโค้ด & ดาวน์โหลด</span>
+                    {allowedProjectSlugs.has(project.slug) ? (
+                      <>
+                        <Download className="w-3.5 h-3.5" />
+                        <span>ดูโค้ด & ดาวน์โหลด</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-3.5 h-3.5 text-brand-orange" />
+                        <span>ดูรายละเอียด</span>
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
@@ -443,44 +463,86 @@ export default function ProjectsPage() {
                 </div>
               </div>
 
-              {/* Quick Setup Code Snippet */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span>คำสั่งรันโปรเจกต์ (Terminal Setup):</span>
-                  <button
-                    onClick={handleCopyCode}
-                    className="text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1 text-[11px]"
-                  >
-                    {copiedKey ? <Check className="w-3 h-3 text-brand-emerald" /> : <Copy className="w-3 h-3" />}
-                    <span>{copiedKey ? "คัดลอกแล้ว!" : "คัดลอก"}</span>
-                  </button>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 font-mono text-xs overflow-x-auto">
-                  <code>npm install && npm run dev</code>
-                </div>
-              </div>
+              {allowedProjectSlugs.has(selectedModalProject.slug) ? (
+                <>
+                  {/* Quick Setup Code Snippet */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs text-slate-400">
+                      <span>คำสั่งรันโปรเจกต์ (Terminal Setup):</span>
+                      <button
+                        onClick={handleCopyCode}
+                        className="text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1 text-[11px]"
+                      >
+                        {copiedKey ? <Check className="w-3 h-3 text-brand-emerald" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedKey ? "คัดลอกแล้ว!" : "คัดลอก"}</span>
+                      </button>
+                    </div>
+                    <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 font-mono text-xs overflow-x-auto">
+                      <code>npm install && npm run dev</code>
+                    </div>
+                  </div>
 
-              {/* Action Buttons */}
-              <div className="flex items-center gap-3 pt-2">
-                <a
-                  href="#"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    alert("เริ่มดาวน์โหลดไฟล์ ZIP พร้อมคู่มือเรียบร้อยครับ!");
-                  }}
-                  className="flex-1 py-3 px-4 rounded-xl text-center text-xs font-bold text-slate-950 bg-brand-emerald hover:bg-emerald-400 transition-colors flex items-center justify-center gap-2 shadow"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>ดาวน์โหลดไฟล์โปรเจกต์ (.ZIP)</span>
-                </a>
+                  {/* Action Buttons */}
+                  <div className="flex items-center gap-3 pt-2">
+                    <a
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        alert("เริ่มดาวน์โหลดไฟล์ ZIP พร้อมคู่มือเรียบร้อยครับ!");
+                      }}
+                      className="flex-1 py-3 px-4 rounded-xl text-center text-xs font-bold text-slate-950 bg-brand-emerald hover:bg-emerald-400 transition-colors flex items-center justify-center gap-2 shadow"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>ดาวน์โหลดไฟล์โปรเจกต์ (.ZIP)</span>
+                    </a>
 
-                <button
-                  onClick={() => setSelectedModalProject(null)}
-                  className="py-3 px-4 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800 transition-colors"
-                >
-                  ปิดหน้าต่าง
-                </button>
-              </div>
+                    <button
+                      onClick={() => setSelectedModalProject(null)}
+                      className="py-3 px-4 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800 transition-colors"
+                    >
+                      ปิดหน้าต่าง
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-4">
+                  <div className="p-4 rounded-2xl bg-brand-orange/10 border border-brand-orange/30 flex items-start gap-3">
+                    <Lock className="w-5 h-5 text-brand-orange shrink-0 mt-0.5" />
+                    <div className="text-xs space-y-1">
+                      <div className="font-bold text-white">
+                        เฉพาะสมาชิกที่มีสิทธิ์คลังซอร์สโค้ดเท่านั้น
+                      </div>
+                      <div className="text-slate-300 leading-relaxed">
+                        สมัครแพ็กเกจสมาชิกเพื่อปลดล็อกไฟล์ซอร์สโค้ด (.ZIP) และคำสั่งติดตั้งทั้งหมด
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <Link
+                      href="/pricing"
+                      className="flex-1 py-3 px-4 rounded-xl text-center text-xs font-bold text-white bg-brand-orange hover:bg-brand-orange-hover transition-colors flex items-center justify-center gap-2 shadow-lg shadow-brand-orange/20"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      <span>สมัครแพ็กเกจปลดล็อกโค้ด</span>
+                    </Link>
+                    {!isAuthenticated && (
+                      <Link
+                        href="/login"
+                        className="py-3 px-4 rounded-xl text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 transition-colors"
+                      >
+                        เข้าสู่ระบบ
+                      </Link>
+                    )}
+                    <button
+                      onClick={() => setSelectedModalProject(null)}
+                      className="py-3 px-4 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800 transition-colors"
+                    >
+                      ปิด
+                    </button>
+                  </div>
+                </div>
+              )}
 
             </div>
           </div>

@@ -24,7 +24,8 @@ import {
   Zap,
   KeyRound,
   RotateCcw,
-  ShieldCheck
+  ShieldCheck,
+  Lock
 } from "lucide-react";
 
 interface ToolDownloadLink {
@@ -51,6 +52,7 @@ interface DesktopTool {
   requiredTier: "standard" | "premium";
   price?: number;
   coverUrl?: string | null;
+  hasAccess?: boolean;
 }
 
 interface WebAppItem {
@@ -63,6 +65,7 @@ interface WebAppItem {
   requiredTier: "standard" | "premium";
   price?: number;
   coverUrl?: string | null;
+  hasAccess?: boolean;
 }
 
 interface AiGemItem {
@@ -74,6 +77,7 @@ interface AiGemItem {
   systemPrompt: string;
   targetModel: string;
   requiredTier: "standard" | "premium";
+  hasAccess?: boolean;
 }
 
 const AI_GEMS: AiGemItem[] = [
@@ -193,19 +197,13 @@ export default function ToolsPage() {
         setHasPackageAccess(isAdmin || hasSub);
         setFlowPassword((isAdmin || hasSub) && ent?.flowPassword ? ent.flowPassword : null);
 
-        if (!isAdmin && !hasSub) {
-          setDesktopTools([]);
-          setWebApps([]);
-          setAllowedGems([]);
-          return;
-        }
-
         const dbApps = data && Array.isArray(data.apps) ? data.apps : [];
         const includeAllApps = isAdmin || Boolean(ent?.includeAllApps);
         const allowedSlugs = new Set<string>(ent?.allowedAppSlugs || []);
         const keyAllowed = Array.isArray(ent?.keyAllowedTools) ? ent.keyAllowedTools : null;
 
         const isAppAllowed = (slug: string, reqTier: string) => {
+          if (!isAdmin && !hasSub) return false;
           // ตรวจสอบการจำกัดรายคีย์ (ถ้ามี)
           if (!isAdmin && keyAllowed && keyAllowed.length > 0) {
             if (keyAllowed.includes("__NONE__") || !keyAllowed.includes(slug)) return false;
@@ -217,7 +215,7 @@ export default function ToolsPage() {
           return allowedSlugs.has(slug);
         };
 
-        // ดึง Desktop Apps จากฐานข้อมูลจริงเท่านั้น แล้วกรองตามสิทธิ์ Package
+        // ดึง Desktop Apps จากฐานข้อมูลจริงทั้งหมด (แสดงเป็น Sale Page และเช็คสิทธิ์รายตัว)
         const desktopFromDb: DesktopTool[] = dbApps
           .filter((a: any) => a.app_type === "desktop")
           .map((a: any) => ({
@@ -236,13 +234,12 @@ export default function ToolsPage() {
             requiredTier: a.required_tier || "standard",
             price: Number(a.price) || 0,
             coverUrl: a.cover_url || null,
+            hasAccess: isAppAllowed(a.slug, a.required_tier || "standard"),
           }));
 
-        setDesktopTools(
-          desktopFromDb.filter((t) => isAppAllowed(t.slug || t.id, t.requiredTier))
-        );
+        setDesktopTools(desktopFromDb);
 
-        // ดึง Web Apps จากฐานข้อมูลจริงเท่านั้น แล้วกรองตามสิทธิ์ Package
+        // ดึง Web Apps จากฐานข้อมูลจริงทั้งหมด (แสดงเป็น Sale Page และเช็คสิทธิ์รายตัว)
         const webFromDb: WebAppItem[] = dbApps
           .filter((a: any) => a.app_type === "web")
           .map((a: any) => ({
@@ -255,19 +252,21 @@ export default function ToolsPage() {
             requiredTier: a.required_tier || "standard",
             price: Number(a.price) || 0,
             coverUrl: a.cover_url || null,
+            hasAccess: isAppAllowed(a.slug, a.required_tier || "standard"),
           }));
 
-        setWebApps(webFromDb.filter((w) => isAppAllowed(w.id, w.requiredTier)));
+        setWebApps(webFromDb);
 
-        // กรอง AI Gems ตาม extra_tools ใน Package
+        // แสดง AI Gems ทั้งหมดเป็น Sale Page และระบุสถานะสิทธิ์รายตัว
         const extraTools: string[] = Array.isArray(ent?.extraTools) ? ent.extraTools : [];
-        if (isAdmin || extraTools.includes("ai_gems_pro")) {
-          setAllowedGems(AI_GEMS);
-        } else if (extraTools.includes("ai_gems_basic")) {
-          setAllowedGems(AI_GEMS.filter((g) => g.requiredTier === "standard"));
-        } else {
-          setAllowedGems([]);
-        }
+        const canProGems = isAdmin || (hasSub && extraTools.includes("ai_gems_pro"));
+        const canBasicGems = canProGems || (hasSub && extraTools.includes("ai_gems_basic"));
+        setAllowedGems(
+          AI_GEMS.map((g) => ({
+            ...g,
+            hasAccess: canProGems || (canBasicGems && g.requiredTier === "standard"),
+          }))
+        );
       })
       .catch(() => {})
       .finally(() => setLoadingTools(false));
@@ -440,13 +439,16 @@ export default function ToolsPage() {
                     className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden hover:shadow-xl hover:border-brand-emerald/40 transition-all flex flex-col justify-between group tactile-card"
                   >
                     {tool.coverUrl && (
-                      <div className="aspect-square w-full overflow-hidden bg-slate-950 border-b border-slate-800">
+                      <Link
+                        href={`/tools/${tool.slug || tool.id}`}
+                        className="aspect-square w-full overflow-hidden bg-slate-950 border-b border-slate-800 block"
+                      >
                         <img
                           src={tool.coverUrl}
                           alt={tool.name}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
-                      </div>
+                      </Link>
                     )}
                     <div className="p-5 space-y-3">
                       <div className="flex items-center justify-between gap-2">
@@ -485,32 +487,42 @@ export default function ToolsPage() {
                       </div>
                     </div>
 
-                    <div className="p-4 bg-slate-950/60 border-t border-slate-800 flex items-center justify-between">
-                      <span className="text-xs font-semibold text-slate-400">
-                        {tool.downloadLinks && tool.downloadLinks.length > 1
-                          ? `รองรับ ${tool.downloadLinks.length} ระบบปฏิบัติการ`
-                          : tool.slug
-                          ? `ยืนยันสิทธิ์ด้วย API Key`
-                          : "ฟรีในบุฟเฟต์"}
-                      </span>
-                      <button
-                        onClick={() => {
-                          setSelectedDesktopTool(tool);
-                          const hasMultiLinks =
-                            Array.isArray(tool.downloadLinks) && tool.downloadLinks.length > 1;
-                          if (!hasMultiLinks && tool.downloadUrl && tool.downloadUrl !== "#") {
-                            window.open(tool.downloadUrl, "_blank", "noopener,noreferrer");
-                          }
-                        }}
-                        className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-950 bg-brand-emerald hover:bg-emerald-400 transition-colors flex items-center gap-1.5 shadow-sm"
+                    <div className="p-4 bg-slate-950/60 border-t border-slate-800 flex items-center justify-between gap-2">
+                      <Link
+                        href={`/tools/${tool.slug || tool.id}`}
+                        className="text-xs font-semibold text-slate-300 hover:text-white underline decoration-dotted"
                       >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>
-                          {tool.downloadLinks && tool.downloadLinks.length > 1
-                            ? "เลือก OS ดาวน์โหลด"
-                            : "ดาวน์โหลด .zip"}
-                        </span>
-                      </button>
+                        ดูรายละเอียด →
+                      </Link>
+
+                      {tool.hasAccess ? (
+                        <button
+                          onClick={() => {
+                            setSelectedDesktopTool(tool);
+                            const hasMultiLinks =
+                              Array.isArray(tool.downloadLinks) && tool.downloadLinks.length > 1;
+                            if (!hasMultiLinks && tool.downloadUrl && tool.downloadUrl !== "#") {
+                              window.open(tool.downloadUrl, "_blank", "noopener,noreferrer");
+                            }
+                          }}
+                          className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-950 bg-brand-emerald hover:bg-emerald-400 transition-colors flex items-center gap-1.5 shadow-sm"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>
+                            {tool.downloadLinks && tool.downloadLinks.length > 1
+                              ? "เลือก OS ดาวน์โหลด"
+                              : "ดาวน์โหลด .zip"}
+                          </span>
+                        </button>
+                      ) : (
+                        <Link
+                          href="/pricing"
+                          className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-brand-orange hover:bg-brand-orange-hover transition-colors flex items-center gap-1.5 shadow-sm"
+                        >
+                          <Lock className="w-3.5 h-3.5" />
+                          <span>เฉพาะสมาชิก</span>
+                        </Link>
+                      )}
                     </div>
                   </div>
                 );
@@ -541,8 +553,12 @@ export default function ToolsPage() {
               </div>
             </div>
 
-            {/* รหัสผ่านหมุนเวียนรายสัปดาห์สำหรับแอป Google Flow (แสดงเฉพาะสมาชิกที่มีสิทธิ์ Active) */}
-            {hasPackageAccess && flowPassword && (
+            {/* รหัสผ่านหมุนเวียนรายสัปดาห์สำหรับแอป Google Flow (แสดงเฉพาะสมาชิกที่มีสิทธิ์ Active ใน Flow Apps) */}
+            {hasPackageAccess &&
+              flowPassword &&
+              filteredWeb.some(
+                (w) => w.hasAccess && (w.id.startsWith("flow-") || /flow\.google\.com/i.test(w.url))
+              ) && (
               <div className="bg-gradient-to-r from-indigo-950/90 via-slate-900 to-slate-900 border border-indigo-500/40 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -595,13 +611,16 @@ export default function ToolsPage() {
                   className="bg-slate-900 rounded-2xl overflow-hidden border border-slate-800 hover:shadow-lg hover:border-indigo-400 transition-all flex flex-col justify-between group tactile-card"
                 >
                   {app.coverUrl && (
-                    <div className="aspect-square w-full overflow-hidden bg-slate-950 border-b border-slate-800">
+                    <Link
+                      href={`/tools/${app.id}`}
+                      className="aspect-square w-full overflow-hidden bg-slate-950 border-b border-slate-800 block"
+                    >
                       <img
                         src={app.coverUrl}
                         alt={app.name}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
-                    </div>
+                    </Link>
                   )}
                   <div className="p-5 space-y-3">
                     <div className="flex items-center justify-between gap-2">
@@ -630,7 +649,7 @@ export default function ToolsPage() {
                   </div>
 
                   <div className="px-5 pb-5 pt-4 border-t border-slate-800 space-y-2">
-                    {hasPackageAccess &&
+                    {app.hasAccess &&
                       flowPassword &&
                       (app.id.startsWith("flow-") || /flow\.google\.com/i.test(app.url)) && (
                         <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950 border border-indigo-500/30 text-[11px]">
@@ -650,23 +669,43 @@ export default function ToolsPage() {
                           </button>
                         </div>
                       )}
-                    <button
-                      onClick={() => {
-                        if (app.url && app.url !== "#") {
-                          if (/^https?:\/\//i.test(app.url)) {
-                            window.open(app.url, "_blank", "noopener,noreferrer");
-                          } else {
-                            window.location.href = app.url;
-                          }
-                        } else {
-                          alert(`กำลังเปิดเข้าสู่ระบบ ${app.name} ผ่าน SSO...`);
-                        }
-                      }}
-                      className="w-full py-2 rounded-xl text-xs font-bold text-indigo-300 bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 transition-colors flex items-center justify-center gap-1.5"
-                    >
-                      <span>เปิดใช้งาน</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </button>
+
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/tools/${app.id}`}
+                        className="py-2 px-3 rounded-xl text-xs font-semibold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors shrink-0"
+                      >
+                        รายละเอียด
+                      </Link>
+
+                      {app.hasAccess ? (
+                        <button
+                          onClick={() => {
+                            if (app.url && app.url !== "#") {
+                              if (/^https?:\/\//i.test(app.url)) {
+                                window.open(app.url, "_blank", "noopener,noreferrer");
+                              } else {
+                                window.location.href = app.url;
+                              }
+                            } else {
+                              alert(`กำลังเปิดเข้าสู่ระบบ ${app.name} ผ่าน SSO...`);
+                            }
+                          }}
+                          className="flex-1 py-2 rounded-xl text-xs font-bold text-indigo-300 bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <span>เปิดใช้งาน</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </button>
+                      ) : (
+                        <Link
+                          href="/pricing"
+                          className="flex-1 py-2 rounded-xl text-xs font-bold text-white bg-brand-orange hover:bg-brand-orange-hover transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <Lock className="w-3.5 h-3.5" />
+                          <span>เฉพาะสมาชิก</span>
+                        </Link>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -722,14 +761,26 @@ export default function ToolsPage() {
                   </div>
 
                   <div className="p-4 bg-slate-950/60 border-t border-slate-800 flex items-center justify-between">
-                    <span className="text-[11px] text-slate-400">Prompt พร้อมใช้</span>
-                    <button
-                      onClick={() => setSelectedGem(gem)}
-                      className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-brand-orange to-amber-500 hover:from-brand-orange-hover hover:to-amber-600 transition-all flex items-center gap-1.5 shadow-sm"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>เปิดดู Gem & คัดลอก</span>
-                    </button>
+                    <span className="text-[11px] text-slate-400">
+                      {gem.hasAccess ? "Prompt พร้อมใช้" : "เฉพาะสมาชิก"}
+                    </span>
+                    {gem.hasAccess ? (
+                      <button
+                        onClick={() => setSelectedGem(gem)}
+                        className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-brand-orange to-amber-500 hover:from-brand-orange-hover hover:to-amber-600 transition-all flex items-center gap-1.5 shadow-sm"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>เปิดดู Gem & คัดลอก</span>
+                      </button>
+                    ) : (
+                      <Link
+                        href="/pricing"
+                        className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-all flex items-center gap-1.5"
+                      >
+                        <Lock className="w-3.5 h-3.5 text-brand-orange" />
+                        <span>สมัครเพื่อปลดล็อก</span>
+                      </Link>
+                    )}
                   </div>
                 </div>
               ))}
