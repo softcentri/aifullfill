@@ -54,6 +54,7 @@ export async function POST(request: Request) {
     const {
       planId,
       affiliateCode,
+      promoCode,
       hasCouponDiscount,
       slipUrl,
       transferAmount,
@@ -101,20 +102,38 @@ export async function POST(request: Request) {
       );
     }
 
-    // 1. คำนวณราคาสุทธิและตรวจสอบคูปองส่วนลด (ถ้ามี)
+    // 1. คำนวณราคาสุทธิและตรวจสอบโค้ดโปรโมชั่น / คูปองพาร์ทเนอร์ (Server-side validation)
     let validAffiliateCode: string | null = null;
+    let validPromoCode: string | null = null;
     let discountAmount = 0;
 
+    // ตรวจสอบรหัส Affiliate Referral (สำหรับบันทึกค่าคอมมิชชั่นให้พาร์ทเนอร์)
     if (affiliateCode && String(affiliateCode).trim() !== "") {
-      const { data: couponCheck } = await supabase.rpc("validate_affiliate_coupon", {
+      const { data: affCheck } = await supabase.rpc("validate_discount_code", {
         p_code: String(affiliateCode).trim(),
+        p_plan_slug: plan.id,
+        p_order_amount: plan.price,
       });
 
-      if (couponCheck && couponCheck.valid) {
-        validAffiliateCode = couponCheck.affiliate_code;
-        if (hasCouponDiscount) {
-          discountAmount = Math.round(plan.price * 0.05); // ส่วนลดคูปองพาร์ทเนอร์ 5%
+      if (affCheck && affCheck.valid && affCheck.source === "affiliate") {
+        validAffiliateCode = affCheck.affiliate_code;
+        if (hasCouponDiscount && !promoCode) {
+          discountAmount = Number(affCheck.discount_amount) || 0;
         }
+      }
+    }
+
+    // ตรวจสอบโค้ดโปรโมชั่น (Promotions table)
+    if (promoCode && String(promoCode).trim() !== "") {
+      const { data: promoCheck } = await supabase.rpc("validate_discount_code", {
+        p_code: String(promoCode).trim(),
+        p_plan_slug: plan.id,
+        p_order_amount: plan.price,
+      });
+
+      if (promoCheck && promoCheck.valid && promoCheck.source === "promotion") {
+        validPromoCode = promoCheck.code;
+        discountAmount = Number(promoCheck.discount_amount) || 0;
       }
     }
 
@@ -252,6 +271,14 @@ export async function POST(request: Request) {
         { error: rpcError.message || "ไม่สามารถบันทึกข้อมูลการแจ้งโอนได้" },
         { status: 400 }
       );
+    }
+
+    // บันทึกโค้ดโปรโมชั่นและเพิ่มจำนวนครั้งการใช้งาน (ถ้ามี)
+    if (validPromoCode) {
+      await Promise.all([
+        supabase.from("payment_orders").update({ promo_code: validPromoCode }).eq("order_no", orderNo),
+        supabase.rpc("increment_promotion_usage", { p_code: validPromoCode }),
+      ]);
     }
 
     return NextResponse.json({

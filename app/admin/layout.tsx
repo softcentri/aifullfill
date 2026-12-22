@@ -22,6 +22,7 @@ import {
   DollarSign,
   Package,
   Layers,
+  Tag,
 } from "lucide-react";
 
 export default function AdminLayout({
@@ -161,6 +162,11 @@ export default function AdminLayout({
       name: "จัดการแพ็กเกจ (Packages)",
       href: "/admin/packages",
       icon: Package,
+    },
+    {
+      name: "โปรโมชั่น & โค้ดส่วนลด (Promotions)",
+      href: "/admin/promotions",
+      icon: Tag,
     },
     {
       name: "พาร์ทเนอร์ & ค่าคอม (Affiliates)",

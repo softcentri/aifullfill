@@ -131,9 +131,11 @@ function CheckoutContent() {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loadingUser, setLoadingUser] = useState(true);
 
-  // Affiliate / Coupon State
+  // Affiliate / Coupon / Promo State
   const [couponInput, setCouponInput] = useState("");
   const [appliedAffiliateCode, setAppliedAffiliateCode] = useState<string | null>(null);
+  const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
+  const [promoDiscountAmount, setPromoDiscountAmount] = useState<number>(0);
   const [hasCouponDiscount, setHasCouponDiscount] = useState(false);
   const [couponMessage, setCouponMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [checkingCoupon, setCheckingCoupon] = useState(false);
@@ -166,8 +168,8 @@ function CheckoutContent() {
     verifyNotes: { pass: boolean; label: string }[];
   } | null>(null);
 
-  const discountAmount = hasCouponDiscount ? Math.round(selectedPlan.price * 0.05) : 0;
-  const netAmount = selectedPlan.price - discountAmount;
+  const discountAmount = hasCouponDiscount ? promoDiscountAmount : 0;
+  const netAmount = Math.max(0, selectedPlan.price - discountAmount);
 
   // อัปเดตยอดโอนเริ่มต้นเมื่อเปลี่ยนแพ็กเกจหรือใช้คูปอง
   useEffect(() => {
@@ -209,33 +211,44 @@ function CheckoutContent() {
     init();
   }, [supabase]);
 
-  // ตรวจสอบคูปองส่วนลด
+  // ตรวจสอบโค้ดส่วนลด / โปรโมชั่น / คูปองพาร์ทเนอร์
   const handleApplyCoupon = async () => {
     if (!couponInput.trim()) return;
     setCheckingCoupon(true);
     setCouponMessage(null);
 
     try {
-      const { data, error } = await supabase.rpc("validate_affiliate_coupon", {
+      const { data, error } = await supabase.rpc("validate_discount_code", {
         p_code: couponInput.trim(),
+        p_plan_slug: selectedPlan.id,
+        p_order_amount: selectedPlan.price,
       });
 
       if (error || !data || !data.valid) {
         setCouponMessage({
           type: "error",
-          text: data?.message || "ไม่พบรหัสคูปองนี้ในระบบ",
+          text: data?.message || "ไม่พบรหัสโค้ดส่วนลดนี้ในระบบ",
         });
         setHasCouponDiscount(false);
+        setAppliedPromoCode(null);
+        setPromoDiscountAmount(0);
       } else {
-        setAppliedAffiliateCode(data.affiliate_code);
+        const discountVal = Number(data.discount_amount) || 0;
+        if (data.source === "promotion") {
+          setAppliedPromoCode(data.code);
+        } else if (data.affiliate_code) {
+          setAppliedAffiliateCode(data.affiliate_code);
+          setAppliedPromoCode(null);
+        }
+        setPromoDiscountAmount(discountVal);
         setHasCouponDiscount(true);
         setCouponMessage({
           type: "success",
-          text: `${data.message} (ลดทันที ฿${Math.round(selectedPlan.price * 0.05).toLocaleString()})`,
+          text: `${data.message} (ลดทันที ฿${discountVal.toLocaleString()})`,
         });
       }
     } catch {
-      setCouponMessage({ type: "error", text: "เกิดข้อผิดพลาดในการตรวจสอบคูปอง" });
+      setCouponMessage({ type: "error", text: "เกิดข้อผิดพลาดในการตรวจสอบโค้ดส่วนลด" });
     } finally {
       setCheckingCoupon(false);
     }
@@ -365,7 +378,8 @@ function CheckoutContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           planId: selectedPlan.id,
-          affiliateCode: appliedAffiliateCode || couponInput.trim() || null,
+          affiliateCode: appliedAffiliateCode || null,
+          promoCode: appliedPromoCode || null,
           hasCouponDiscount,
           slipUrl: finalSlipUrl,
           transferAmount: parseFloat(transferAmount),
