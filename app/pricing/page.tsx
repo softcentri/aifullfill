@@ -21,6 +21,8 @@ import {
 export default function PricingPage() {
   const [packages, setPackages] = useState<any[]>([]);
   const [loadingPackages, setLoadingPackages] = useState(true);
+  const [cycleFilter, setCycleFilter] = useState<string>("all");
+  const [tierFilter, setTierFilter] = useState<"all" | "standard" | "premium">("all");
 
   useEffect(() => {
     fetch("/api/packages")
@@ -34,8 +36,17 @@ export default function PricingPage() {
       .finally(() => setLoadingPackages(false));
   }, []);
 
+  const getBillingCycleKey = (pkg: any): "lifetime" | "yearly" | "6m" | "3m" | "monthly" => {
+    if (pkg.duration_type === "lifetime" || pkg.interval === "lifetime") return "lifetime";
+    const days = Number(pkg.duration_days || 30);
+    if (days >= 360 || pkg.interval === "yearly") return "yearly";
+    if (days >= 170) return "6m";
+    if (days >= 80) return "3m";
+    return "monthly";
+  };
+
   const formatDurationLabel = (pkg: any) => {
-    if (pkg.duration_type === "lifetime") return "ตลอดชีพ (Lifetime)";
+    if (pkg.duration_type === "lifetime" || pkg.interval === "lifetime") return "ตลอดชีพ (Lifetime)";
     if (pkg.duration_type === "fixed_date" && pkg.fixed_expires_at) {
       return `ถึง ${new Date(pkg.fixed_expires_at).toLocaleDateString("th-TH", {
         day: "numeric",
@@ -43,8 +54,27 @@ export default function PricingPage() {
         year: "numeric",
       })}`;
     }
-    return `${pkg.duration_days || 30} วัน`;
+    const days = Number(pkg.duration_days || 30);
+    if (days === 30) return "1 เดือน (30 วัน)";
+    if (days === 90) return "3 เดือน (90 วัน)";
+    if (days === 180) return "6 เดือน (180 วัน)";
+    if (days === 365 || days === 360) return "1 ปี (365 วัน)";
+    return `${days} วัน`;
   };
+
+  const availableCycles = [
+    { id: "monthly", label: "รายเดือน" },
+    { id: "3m", label: "ราย 3 เดือน" },
+    { id: "6m", label: "ราย 6 เดือน" },
+    { id: "yearly", label: "รายปี" },
+    { id: "lifetime", label: "ตลอดชีพ (Premium)" },
+  ].filter((c) => packages.some((p) => getBillingCycleKey(p) === c.id));
+
+  const visiblePackages = packages.filter((pkg) => {
+    if (tierFilter !== "all" && pkg.tier !== tierFilter) return false;
+    if (cycleFilter !== "all" && getBillingCycleKey(pkg) !== cycleFilter) return false;
+    return true;
+  });
 
   const comparisonRows = [
     {
@@ -111,9 +141,66 @@ export default function PricingPage() {
         {/* =========================================================================
             2. PRICING CARDS (DYNAMIC FROM SUPABASE PACKAGES)
         ========================================================================= */}
+        {!loadingPackages && packages.length > 0 && (
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            {/* Tier Filter: Basic vs Premium */}
+            <div className="inline-flex items-center gap-1 p-1 rounded-full bg-slate-900 border border-slate-800">
+              {[
+                { id: "all", label: "ทุกแพ็กเกจ" },
+                { id: "standard", label: "Basic" },
+                { id: "premium", label: "Premium" },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTierFilter(t.id as "all" | "standard" | "premium")}
+                  className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
+                    tierFilter === t.id
+                      ? "bg-brand-orange text-white shadow"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Dynamic Billing Cycle Filter */}
+            {availableCycles.length > 1 && (
+              <div className="inline-flex flex-wrap items-center justify-center gap-1 p-1 rounded-full bg-slate-900 border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setCycleFilter("all")}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
+                    cycleFilter === "all"
+                      ? "bg-brand-emerald text-slate-950 shadow"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  ทุกระยะเวลา
+                </button>
+                {availableCycles.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setCycleFilter(c.id)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
+                      cycleFilter === c.id
+                        ? "bg-brand-emerald text-slate-950 shadow"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {!loadingPackages && packages.length > 0 ? (
-          <div className={`grid grid-cols-1 ${packages.length === 2 ? "md:grid-cols-2 max-w-4xl mx-auto" : "md:grid-cols-3"} gap-8 items-stretch`}>
-            {packages.map((pkg) => {
+          <div className={`grid grid-cols-1 ${visiblePackages.length === 1 ? "max-w-md mx-auto" : visiblePackages.length === 2 ? "md:grid-cols-2 max-w-4xl mx-auto" : "md:grid-cols-3"} gap-8 items-stretch`}>
+            {visiblePackages.map((pkg) => {
               const isPopular = Boolean(pkg.is_popular);
               const isLifetime = pkg.duration_type === "lifetime" || pkg.interval === "lifetime";
 
@@ -143,7 +230,7 @@ export default function PricingPage() {
                             : "bg-slate-800 text-slate-300 border-slate-700"
                         }`}
                       >
-                        {pkg.badge || (pkg.tier === "premium" ? "Premium" : "Standard")}
+                        {pkg.badge || (pkg.tier === "premium" ? "Premium" : "Basic")}
                       </span>
                       <span className="text-xs text-slate-400 font-medium">
                         {formatDurationLabel(pkg)}

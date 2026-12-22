@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import { createClient } from "@/utils/supabase/server";
 import { 
   Sparkles, 
   CheckCircle2, 
@@ -25,7 +26,33 @@ import { PillarsTabSection } from "@/components/PillarsTabSection";
 import { InstructorSection } from "@/components/InstructorSection";
 import { FaqSection } from "@/components/FaqSection";
 
-export default function HomePage() {
+export const dynamic = "force-dynamic";
+
+function formatPkgDuration(pkg: any) {
+  if (pkg.duration_type === "lifetime" || pkg.interval === "lifetime") return "ตลอดชีพ";
+  const days = Number(pkg.duration_days || 30);
+  if (days === 30) return "รายเดือน";
+  if (days === 90) return "ราย 3 เดือน";
+  if (days === 180) return "ราย 6 เดือน";
+  if (days === 365 || days === 360) return "รายปี";
+  return `${days} วัน`;
+}
+
+export default async function HomePage() {
+  const supabase = await createClient();
+  const { data: dbPackages } = await supabase
+    .from("packages")
+    .select("*")
+    .eq("is_active", true)
+    .order("order_number", { ascending: true })
+    .order("created_at", { ascending: true });
+
+  const packages = Array.isArray(dbPackages) ? dbPackages : [];
+  const minPrice =
+    packages.length > 0
+      ? Math.min(...packages.map((p: any) => Number(p.price) || 0).filter((n: number) => n > 0))
+      : 599;
+
   return (
     <div className="space-y-24 pb-24 overflow-hidden bg-brand-slate text-slate-100">
       
@@ -83,7 +110,9 @@ export default function HomePage() {
                   className="w-full sm:w-auto px-8 py-3.5 text-base font-semibold text-white bg-brand-orange hover:bg-brand-orange-hover rounded-full tactile-button-primary transition-all duration-150 active:scale-[0.98] flex items-center justify-center gap-2"
                 >
                   <Zap className="w-4 h-4 fill-white" />
-                  <span>สมัครบุฟเฟต์เริ่มต้น 599.-</span>
+                  <span>
+                    สมัครบุฟเฟต์เริ่มต้น {Number.isFinite(minPrice) ? `${minPrice.toLocaleString()}.-` : "599.-"}
+                  </span>
                 </Link>
 
                 <Link
@@ -223,154 +252,116 @@ export default function HomePage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-stretch">
-          
-          {/* Plan 1: Standard Monthly */}
-          <div className="bg-slate-900/90 rounded-2xl p-8 border border-slate-800 flex flex-col justify-between tactile-card hover:border-slate-700 transition-colors">
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
-                  เริ่มต้นสบายกระเป๋า
-                </span>
-                <span className="text-xs text-slate-400">รายเดือน</span>
-              </div>
-              <h3 className="text-xl font-bold text-white">Standard Monthly</h3>
-              <div className="mt-4 flex items-baseline gap-1.5">
-                <span className="text-4xl font-extrabold text-white">฿599</span>
-                <span className="text-slate-400 text-sm">/ เดือน</span>
-              </div>
-              <p className="text-xs text-slate-400 mt-2">เหมาะสำหรับผู้ที่ต้องการทดลองเรียนและสร้างพื้นฐาน AI</p>
+        {packages.length > 0 ? (
+          <div
+            className={`grid grid-cols-1 ${
+              packages.length === 1
+                ? "max-w-md mx-auto"
+                : packages.length === 2
+                ? "md:grid-cols-2 max-w-4xl mx-auto"
+                : "md:grid-cols-3"
+            } gap-8 items-stretch`}
+          >
+            {packages.map((pkg: any) => {
+              const isPopular = Boolean(pkg.is_popular);
+              const isLifetime = pkg.duration_type === "lifetime" || pkg.interval === "lifetime";
+              const features = Array.isArray(pkg.features) ? pkg.features : [];
 
-              <ul className="space-y-3 mt-6 text-sm text-slate-300">
-                <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-brand-emerald flex-shrink-0" />
-                  <span>เข้าเรียนคอร์สระดับ Standard ไม่จำกัด</span>
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-brand-emerald flex-shrink-0" />
-                  <span>ดาวน์โหลดไฟล์แนบประกอบบทเรียน</span>
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-brand-emerald flex-shrink-0" />
-                  <span>เข้าถึง AI Tools & Gems พื้นฐาน</span>
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-brand-emerald flex-shrink-0" />
-                  <span>อัปเดตบทเรียนใหม่ตลอดอายุสมาชิก</span>
-                </li>
-              </ul>
-            </div>
+              return (
+                <div
+                  key={pkg.id}
+                  className={`rounded-2xl p-8 flex flex-col justify-between transition-all ${
+                    isPopular
+                      ? "bg-slate-900 border-2 border-brand-orange relative shadow-2xl shadow-brand-orange/10 transform md:-translate-y-2"
+                      : "bg-slate-900/90 border border-slate-800 tactile-card hover:border-slate-700"
+                  }`}
+                >
+                  {isPopular && (
+                    <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-brand-orange text-white text-xs font-bold uppercase tracking-wide shadow-md whitespace-nowrap">
+                      ★ แนะนำยอดนิยม คุ้มค่าที่สุด
+                    </div>
+                  )}
 
-            <div className="pt-8">
-              <Link
-                href="/checkout?plan=monthly"
-                className="w-full py-3 px-4 text-sm font-semibold rounded-full border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 text-center block transition-all tactile-button-secondary"
-              >
-                เลือกแผนรายเดือน
-              </Link>
-            </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-4 gap-2">
+                      <span
+                        className={`px-3 py-1 rounded-full text-xs font-semibold border ${
+                          isPopular
+                            ? "bg-brand-orange/10 text-brand-orange border-brand-orange/30 font-bold"
+                            : isLifetime
+                            ? "bg-brand-emerald/10 text-brand-emerald border-brand-emerald/30 font-bold"
+                            : "bg-slate-800 text-slate-300 border-slate-700"
+                        }`}
+                      >
+                        {pkg.badge || (pkg.tier === "premium" ? "Premium" : "Basic")}
+                      </span>
+                      <span
+                        className={`text-xs ${
+                          isPopular ? "text-brand-orange font-semibold" : "text-slate-400"
+                        }`}
+                      >
+                        {formatPkgDuration(pkg)}
+                      </span>
+                    </div>
+
+                    <h3 className="text-xl sm:text-2xl font-extrabold text-white">{pkg.name}</h3>
+                    <div className="mt-4 flex items-baseline gap-1.5">
+                      <span className="text-4xl font-extrabold text-white">
+                        ฿{Number(pkg.price).toLocaleString()}
+                      </span>
+                      <span className="text-slate-400 text-sm">{pkg.period_label}</span>
+                    </div>
+
+                    {pkg.description && (
+                      <p className="text-xs text-slate-400 mt-2">{pkg.description}</p>
+                    )}
+
+                    <ul className="space-y-3 mt-6 text-sm text-slate-300">
+                      {features.map((feat: string, idx: number) => (
+                        <li key={idx} className="flex items-start gap-2.5">
+                          <CheckCircle2 className="w-4 h-4 text-brand-emerald flex-shrink-0 mt-0.5" />
+                          <span>{feat}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="pt-8">
+                    <Link
+                      href={`/checkout?plan=${encodeURIComponent(pkg.slug)}`}
+                      className={`w-full py-3.5 px-4 text-sm text-center block transition-all rounded-full ${
+                        isPopular
+                          ? "font-bold text-white bg-brand-orange hover:bg-brand-orange-hover tactile-button-primary active:scale-[0.98]"
+                          : "font-semibold border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 tactile-button-secondary"
+                      }`}
+                    >
+                      เลือกแพ็กเกจ {pkg.name}
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
           </div>
-
-          {/* Plan 2: Yearly (Recommended Highlight - The Focal Point) */}
-          <div className="bg-slate-900 rounded-2xl p-8 border-2 border-brand-orange relative flex flex-col justify-between shadow-2xl shadow-brand-orange/10 transform md:-translate-y-2">
-            <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-brand-orange text-white text-xs font-bold uppercase tracking-wide shadow-md">
-              ★ แนะนำยอดนิยม คุ้มค่าที่สุด
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <span className="px-3 py-1 rounded-full text-xs font-bold bg-brand-orange/10 text-brand-orange border border-brand-orange/30">
-                  ประหยัดถึง 45%
-                </span>
-                <span className="text-xs text-brand-orange font-semibold">รายปี</span>
-              </div>
-              <h3 className="text-2xl font-extrabold text-white">Premium Yearly</h3>
-              <div className="mt-4 flex items-baseline gap-1.5">
-                <span className="text-4xl font-extrabold text-white">฿3,890</span>
-                <span className="text-slate-400 text-sm">/ ปี</span>
-              </div>
-              <p className="text-xs text-brand-orange/90 mt-2 font-medium">(เฉลี่ยเพียงเดือนละ 324 บาทเท่านั้น)</p>
-
-              <ul className="space-y-3 mt-6 text-sm text-slate-200">
-                <li className="flex items-center gap-2.5 font-medium">
-                  <CheckCircle2 className="w-4 h-4 text-brand-emerald flex-shrink-0" />
-                  <span>เข้าเรียนได้<strong>ทุกคอร์ส (Standard + Premium)</strong></span>
-                </li>
-                <li className="flex items-center gap-2.5 font-medium">
-                  <CheckCircle2 className="w-4 h-4 text-brand-emerald flex-shrink-0" />
-                  <span>ดาวน์โหลด<strong>ซอร์สโค้ดโปรเจกต์ทั้งหมด</strong></span>
-                </li>
-                <li className="flex items-center gap-2.5 font-medium">
-                  <CheckCircle2 className="w-4 h-4 text-brand-emerald flex-shrink-0" />
-                  <span>รับสิทธิ์ใช้งาน <strong>MCP Server & API Key</strong></span>
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-brand-emerald flex-shrink-0" />
-                  <span>เข้ากลุ่มพิเศษและถามตอบกับผู้สอนโดยตรง</span>
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-brand-emerald flex-shrink-0" />
-                  <span>ใบประกาศนียบัตรรับรองการสำเร็จหลักสูตร</span>
-                </li>
-              </ul>
-            </div>
-
-            <div className="pt-8">
-              <Link
-                href="/checkout?plan=yearly"
-                className="w-full py-3.5 px-4 text-sm font-bold text-white bg-brand-orange hover:bg-brand-orange-hover rounded-full text-center block tactile-button-primary transition-all duration-150 active:scale-[0.98]"
-              >
-                สมัครแผนรายปี (คุ้มที่สุด)
-              </Link>
-            </div>
+        ) : (
+          <div className="text-center">
+            <Link
+              href="/pricing"
+              className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full bg-brand-orange hover:bg-brand-orange-hover text-white font-bold text-sm"
+            >
+              <span>ดูแพ็กเกจทั้งหมด</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
           </div>
+        )}
 
-          {/* Plan 3: Lifetime VIP */}
-          <div className="bg-slate-900/90 rounded-2xl p-8 border border-slate-800 text-white flex flex-col justify-between tactile-card hover:border-slate-700 transition-colors">
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <span className="px-3 py-1 rounded-full text-xs font-bold bg-brand-emerald/10 text-brand-emerald border border-brand-emerald/30">
-                  จ่ายครั้งเดียวจบ
-                </span>
-                <span className="text-xs text-slate-400">ตลอดชีพ</span>
-              </div>
-              <h3 className="text-xl font-bold text-white">Lifetime VIP</h3>
-              <div className="mt-4 flex items-baseline gap-1.5">
-                <span className="text-4xl font-extrabold text-white">฿6,990</span>
-                <span className="text-slate-400 text-sm">ครั้งเดียว</span>
-              </div>
-              <p className="text-xs text-slate-400 mt-2">สมาชิกถาวรตลอดชีพ ไม่ต้องต่ออายุรายปีอีกต่อไป</p>
-
-              <ul className="space-y-3 mt-6 text-sm text-slate-300">
-                <li className="flex items-center gap-2.5 font-medium text-white">
-                  <CheckCircle2 className="w-4 h-4 text-brand-emerald flex-shrink-0" />
-                  <span>เข้าถึงทุกสิ่งที่มีในปัจจุบัน และ<strong>ในอนาคต</strong></span>
-                </li>
-                <li className="flex items-center gap-2.5 font-medium text-white">
-                  <CheckCircle2 className="w-4 h-4 text-brand-emerald flex-shrink-0" />
-                  <span>สิทธิ์การใช้งาน MCP Server ระดับไม่จำกัด</span>
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-brand-emerald flex-shrink-0" />
-                  <span>ส่วนลดพิเศษ 30% สำหรับการอบรม On-site</span>
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-brand-emerald flex-shrink-0" />
-                  <span>ตราสัญลักษณ์ VIP Member ในระบบ</span>
-                </li>
-              </ul>
-            </div>
-
-            <div className="pt-8">
-              <Link
-                href="/checkout?plan=lifetime"
-                className="w-full py-3 px-4 text-sm font-semibold rounded-full bg-slate-800 hover:bg-slate-700 text-white text-center block transition-all border border-slate-700 tactile-button-secondary"
-              >
-                ปลดล็อกสิทธิ์ตลอดชีพ
-              </Link>
-            </div>
-          </div>
-
+        <div className="text-center mt-10">
+          <Link
+            href="/pricing"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 hover:text-brand-orange transition-colors underline decoration-dotted"
+          >
+            <span>ดูรายละเอียดแพ็กเกจและเปรียบเทียบสิทธิ์ทั้งหมด (Basic / Premium)</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
       </section>
 

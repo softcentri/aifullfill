@@ -706,16 +706,22 @@ export default function AdminPackagesPage() {
                     </label>
                     <select
                       value={form.tier}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const nextTier = e.target.value as "standard" | "premium";
+                        const resetLifetime = nextTier === "standard" && form.duration_type === "lifetime";
                         setForm({
                           ...form,
-                          tier: e.target.value as "standard" | "premium",
-                        })
-                      }
+                          tier: nextTier,
+                          duration_type: resetLifetime ? "duration" : form.duration_type,
+                          duration_days: resetLifetime ? 30 : form.duration_days,
+                          interval: resetLifetime ? "monthly" : form.interval,
+                          period_label: resetLifetime ? "/ เดือน" : form.period_label,
+                        });
+                      }}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-brand-orange outline-none"
                     >
-                      <option value="standard">Standard</option>
-                      <option value="premium">Premium</option>
+                      <option value="standard">Basic (Standard)</option>
+                      <option value="premium">Premium (Buffet VIP)</option>
                     </select>
                   </div>
                 </div>
@@ -738,36 +744,68 @@ export default function AdminPackagesPage() {
                               : form.duration_days >= 360
                               ? "yearly"
                               : "monthly",
+                          period_label:
+                            dt === "lifetime" ? "ตลอดชีพ" : form.period_label,
                         });
                       }}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-brand-orange outline-none"
                     >
                       <option value="duration">นับจำนวนวันหลังสมัคร (Duration)</option>
                       <option value="fixed_date">กำหนดวันหมดอายุตายตัว (Fixed Date)</option>
-                      <option value="lifetime">ตลอดชีพ (Lifetime)</option>
+                      <option value="lifetime" disabled={form.tier === "standard"}>
+                        ตลอดชีพ (Lifetime - เฉพาะ Premium)
+                      </option>
                     </select>
                   </div>
 
                   {form.duration_type === "duration" && (
-                    <div>
-                      <label className="block text-xs font-bold text-slate-300 mb-1">
-                        จำนวนวันใช้งาน (วัน) *
+                    <div className="sm:col-span-2 space-y-2">
+                      <label className="block text-xs font-bold text-slate-300">
+                        จำนวนวันใช้งาน (วัน) * — เลือกเร็วหรือกรอกเองได้
                       </label>
-                      <input
-                        type="number"
-                        min={1}
-                        required
-                        value={form.duration_days}
-                        onChange={(e) => {
-                          const days = Number(e.target.value);
-                          setForm({
-                            ...form,
-                            duration_days: days,
-                            interval: days >= 360 ? "yearly" : "monthly",
-                          });
-                        }}
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-brand-orange outline-none"
-                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="number"
+                          min={1}
+                          required
+                          value={form.duration_days}
+                          onChange={(e) => {
+                            const days = Number(e.target.value);
+                            setForm({
+                              ...form,
+                              duration_days: days,
+                              interval: days >= 360 ? "yearly" : "monthly",
+                            });
+                          }}
+                          className="w-28 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white font-mono focus:border-brand-orange outline-none"
+                        />
+                        {[
+                          { label: "1 เดือน (30 วัน)", days: 30, period: "/ เดือน", interval: "monthly" as const },
+                          { label: "3 เดือน (90 วัน)", days: 90, period: "/ 3 เดือน", interval: "monthly" as const },
+                          { label: "6 เดือน (180 วัน)", days: 180, period: "/ 6 เดือน", interval: "monthly" as const },
+                          { label: "1 ปี (365 วัน)", days: 365, period: "/ ปี", interval: "yearly" as const },
+                        ].map((preset) => (
+                          <button
+                            key={preset.days}
+                            type="button"
+                            onClick={() =>
+                              setForm({
+                                ...form,
+                                duration_days: preset.days,
+                                period_label: preset.period,
+                                interval: preset.interval,
+                              })
+                            }
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
+                              form.duration_days === preset.days
+                                ? "bg-brand-orange/20 text-brand-orange border-brand-orange/40"
+                                : "bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700"
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   )}
 
