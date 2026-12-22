@@ -10,53 +10,23 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { data: affiliate } = await supabase
-      .from("affiliates")
-      .select("*")
-      .eq("user_id", user.id)
-      .single();
+    const { data, error } = await supabase.rpc("request_affiliate_payout");
 
-    if (!affiliate) {
-      return NextResponse.json({ error: "ไม่พบบัญชีพาร์ทเนอร์ของคุณ" }, { status: 404 });
+    if (error) {
+      return NextResponse.json(
+        { error: error.message || "ไม่สามารถส่งคำขอถอนเงินได้" },
+        { status: 400 }
+      );
     }
 
-    if (!affiliate.bank_account_number || !affiliate.bank_name || !affiliate.bank_account_name) {
-      return NextResponse.json({ error: "กรุณาระบุข้อมูลบัญชีธนาคารให้ครบถ้วนก่อนขอถอนเงิน" }, { status: 400 });
-    }
-
-    const availableBalance = parseFloat(affiliate.current_balance || "0");
-    if (availableBalance < 500) {
-      return NextResponse.json({ error: "ยอดเงินขั้นต่ำในการถอนคือ 500 บาท" }, { status: 400 });
-    }
-
-    // 1. บันทึกคำขอถอนเงิน
-    const { error: payoutError } = await supabase
-      .from("affiliate_payouts")
-      .insert({
-        affiliate_id: affiliate.id,
-        amount: availableBalance,
-        bank_name: affiliate.bank_name,
-        bank_account_number: affiliate.bank_account_number,
-        bank_account_name: affiliate.bank_account_name,
-        status: "pending",
-      });
-
-    if (payoutError) throw payoutError;
-
-    // 2. หักยอดคงเหลือในบัญชีพาร์ทเนอร์
-    const { error: updateError } = await supabase
-      .from("affiliates")
-      .update({
-        current_balance: 0,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", affiliate.id);
-
-    if (updateError) throw updateError;
+    const amount = Number(data?.amount || 0);
 
     return NextResponse.json({
       success: true,
-      message: "ส่งคำขอถอนเงินจำนวน ฿" + availableBalance.toLocaleString() + " เรียบร้อยแล้ว ทีมงานจะดำเนินการโอนเงินให้ภายใน 24-48 ชม.",
+      message:
+        "ส่งคำขอถอนเงินจำนวน ฿" +
+        amount.toLocaleString() +
+        " เรียบร้อยแล้ว ทีมงานจะดำเนินการโอนเงินให้ภายใน 24-48 ชม.",
     });
   } catch (err: any) {
     console.error("Affiliate Payout Error:", err);

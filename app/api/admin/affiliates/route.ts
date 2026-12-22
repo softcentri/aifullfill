@@ -77,10 +77,10 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Payout not found" }, { status: 404 });
     }
 
-    // Update payout
+    // Update payout (DB column is `note`, singular)
     const updateData: any = {
       status,
-      notes: notes || payout.notes,
+      note: notes !== undefined ? notes : payout.note,
       slip_url: slip_url || payout.slip_url,
     };
     if (status === "approved" || status === "paid") {
@@ -121,6 +121,62 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ success: true, message: `Payout status updated to ${status}` });
   } catch (error: any) {
     console.error("Admin payout update error:", error);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+// PUT: Admin แก้ไข commission_rate (%) หรือสถานะเปิด/ปิดของพาร์ทเนอร์
+export async function PUT(request: Request) {
+  const auth = await verifyAdmin();
+  if (!auth.isAdmin) {
+    return NextResponse.json({ error: auth.error || "Unauthorized" }, { status: 403 });
+  }
+
+  const { supabase } = auth;
+
+  try {
+    const body = await request.json();
+    const { affiliate_id, commission_rate_pct, is_active } = body;
+
+    if (!affiliate_id) {
+      return NextResponse.json({ error: "Missing affiliate_id" }, { status: 400 });
+    }
+
+    const updatePayload: any = {
+      updated_at: new Date().toISOString(),
+    };
+
+    if (commission_rate_pct !== undefined) {
+      const pct = Number(commission_rate_pct);
+      if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+        return NextResponse.json(
+          { error: "อัตราค่าคอมมิชชั่นต้องอยู่ระหว่าง 0% ถึง 100%" },
+          { status: 400 }
+        );
+      }
+      updatePayload.commission_rate = Math.round(pct * 100) / 10000;
+    }
+
+    if (is_active !== undefined) {
+      updatePayload.is_active = Boolean(is_active);
+    }
+
+    const { data, error } = await supabase
+      .from("affiliates")
+      .update(updatePayload)
+      .eq("id", affiliate_id)
+      .select("*")
+      .single();
+
+    if (error) throw error;
+
+    return NextResponse.json({
+      success: true,
+      message: "อัปเดตอัตราค่าคอมมิชชั่นพาร์ทเนอร์เรียบร้อยแล้ว",
+      affiliate: data,
+    });
+  } catch (error: any) {
+    console.error("Admin affiliate PUT error:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

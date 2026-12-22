@@ -69,26 +69,12 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { bank_name, bank_account_number, bank_account_name, custom_coupon_code } = body;
 
-    const updatePayload: any = {
-      bank_name: bank_name || null,
-      bank_account_number: bank_account_number || null,
-      bank_account_name: bank_account_name || null,
-      updated_at: new Date().toISOString(),
-    };
-
-    if (custom_coupon_code) {
-      const cleanCode = custom_coupon_code.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-      if (cleanCode.length >= 3) {
-        updatePayload.custom_coupon_code = cleanCode;
-      }
-    }
-
-    const { data: updated, error } = await supabase
-      .from("affiliates")
-      .update(updatePayload)
-      .eq("user_id", user.id)
-      .select()
-      .single();
+    const { data: updated, error } = await supabase.rpc("update_my_affiliate_profile", {
+      p_bank_name: bank_name || null,
+      p_bank_account_number: bank_account_number || null,
+      p_bank_account_name: bank_account_name || null,
+      p_custom_coupon_code: custom_coupon_code || null,
+    });
 
     if (error) throw error;
 

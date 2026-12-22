@@ -77,6 +77,40 @@ export default function AdminAffiliatesPage() {
   const [actionSlipUrl, setActionSlipUrl] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Edit affiliate commission rate modal
+  const [editingAffiliate, setEditingAffiliate] = useState<Affiliate | null>(null);
+  const [editRatePct, setEditRatePct] = useState<string>("10");
+  const [editIsActive, setEditIsActive] = useState<boolean>(true);
+  const [isSavingAffiliate, setIsSavingAffiliate] = useState(false);
+
+  const handleSaveAffiliateRate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAffiliate) return;
+    setIsSavingAffiliate(true);
+    try {
+      const res = await fetch("/api/admin/affiliates", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          affiliate_id: editingAffiliate.id,
+          commission_rate_pct: Number(editRatePct),
+          is_active: editIsActive,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setEditingAffiliate(null);
+        fetchData();
+      } else {
+        alert(data.error || "ไม่สามารถบันทึกอัตราค่าคอมมิชชั่นได้");
+      }
+    } catch {
+      alert("เกิดข้อผิดพลาดในการเชื่อมต่อ");
+    } finally {
+      setIsSavingAffiliate(false);
+    }
+  };
+
   const fetchData = async () => {
     setIsLoading(true);
     try {
@@ -433,7 +467,20 @@ export default function AdminAffiliatesPage() {
                         )}
                       </td>
                       <td className="py-3.5 px-4 font-bold text-white text-xs">
-                        {Math.round(aff.commission_rate * 100)}%
+                        <div className="flex items-center gap-2">
+                          <span>{Math.round(aff.commission_rate * 10000) / 100}%</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingAffiliate(aff);
+                              setEditRatePct(String(Math.round(aff.commission_rate * 10000) / 100));
+                              setEditIsActive(Boolean(aff.is_active));
+                            }}
+                            className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-brand-orange border border-slate-700 transition-colors"
+                          >
+                            แก้ไข %
+                          </button>
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 font-semibold text-slate-200 text-xs">
                         ฿{Number(aff.total_earned || 0).toLocaleString()}
@@ -643,6 +690,90 @@ export default function AdminAffiliatesPage() {
                 ยืนยันการโอนเงินเรียบร้อย
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Affiliate Commission Rate Modal */}
+      {editingAffiliate && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-white">แก้ไขเรทค่าคอมมิชชั่นพาร์ทเนอร์</h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {editingAffiliate.profiles?.full_name || editingAffiliate.profiles?.email} ({editingAffiliate.affiliate_code})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingAffiliate(null)}
+                className="text-slate-400 hover:text-white text-sm px-2 py-1"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveAffiliateRate} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                  อัตราค่าคอมมิชชั่น (%) — คิดจากยอดเงินจริงที่ลูกค้าจ่าย
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.5"
+                    required
+                    value={editRatePct}
+                    onChange={(e) => setEditRatePct(e.target.value)}
+                    className="w-28 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm font-mono font-bold text-brand-emerald focus:outline-none focus:border-brand-orange"
+                  />
+                  <span className="text-sm font-bold text-slate-400">%</span>
+                  <div className="flex flex-wrap gap-1.5 ml-2">
+                    {[10, 15, 20, 25, 30].map((pct) => (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => setEditRatePct(String(pct))}
+                        className="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+                      >
+                        {pct}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer bg-slate-950 border border-slate-800 rounded-xl p-3">
+                <input
+                  type="checkbox"
+                  checked={editIsActive}
+                  onChange={(e) => setEditIsActive(e.target.checked)}
+                  className="rounded border-slate-700 bg-slate-900 text-brand-emerald"
+                />
+                <span>เปิดใช้งานบัญชีพาร์ทเนอร์นี้ (Active)</span>
+              </label>
+
+              <div className="flex gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingAffiliate(null)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingAffiliate}
+                  className="flex-1 py-2.5 rounded-xl bg-brand-orange hover:bg-brand-orange-hover text-white text-xs font-bold disabled:opacity-50 flex items-center justify-center gap-1.5"
+                >
+                  {isSavingAffiliate && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>บันทึกค่าคอมมิชชั่น</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
