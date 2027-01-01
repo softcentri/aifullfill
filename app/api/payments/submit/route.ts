@@ -96,13 +96,6 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!slipUrl) {
-      return NextResponse.json(
-        { error: "กรุณาอัปโหลดภาพสลิปโอนเงิน" },
-        { status: 400 }
-      );
-    }
-
     // 1. คำนวณราคาสุทธิและตรวจสอบโค้ดโปรโมชั่น / คูปองพาร์ทเนอร์ (Server-side validation)
     let validAffiliateCode: string | null = null;
     let validPromoCode: string | null = null;
@@ -138,7 +131,100 @@ export async function POST(request: Request) {
       }
     }
 
-    const netAmount = plan.price - discountAmount;
+    const netAmount = Math.max(0, plan.price - discountAmount);
+    const isFreeOrder = netAmount === 0 && Boolean(validPromoCode);
+
+    // =========================================================================
+    // 1.5 กรณีใช้โค้ดส่วนลด 100% (ยอดสุทธิ = ฿0) รับสิทธิ์ฟรีทันที ไม่ต้องแนบสลิป
+    // =========================================================================
+    if (isFreeOrder) {
+      const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+      const randPart = Math.random().toString(36).substring(2, 6).toUpperCase();
+      const orderNo = `FREE-${datePart}-${randPart}`;
+      const freeNotes = [
+        {
+          pass: true,
+          label: `ใช้โค้ดส่วนลด 100% (${validPromoCode}) รับสิทธิ์ฟรีไม่ต้องแนบสลิป`,
+        },
+      ];
+
+      const { error: freeRpcError } = await supabase.rpc("submit_payment_order", {
+        p_order_no: orderNo,
+        p_plan_id: plan.id,
+        p_plan_name: plan.name,
+        p_tier: plan.tier,
+        p_interval: plan.interval,
+        p_original_amount: plan.price,
+        p_discount_amount: discountAmount,
+        p_net_amount: 0,
+        p_affiliate_code: validAffiliateCode,
+        p_slip_url: `FREE_PROMO:${validPromoCode}`,
+        p_transfer_amount: 0,
+        p_transfer_date: new Date().toISOString().slice(0, 10),
+        p_transfer_time: new Date().toTimeString().slice(0, 5),
+        p_sender_name: String(senderName || user.email || "Free Coupon").trim(),
+        p_bank_ref_no: `FREE-${validPromoCode}-${randPart}`,
+        p_slip_qr_payload: "",
+        p_slip_file_hash: "",
+        p_slip_verify_status: "verified_qr",
+        p_slip_verify_score: 100,
+        p_slip_verify_notes: freeNotes,
+        p_is_pre_approved: true,
+      });
+
+      if (freeRpcError) {
+        return NextResponse.json(
+          { error: freeRpcError.message || "ไม่สามารถเปิดสิทธิ์ฟรีได้" },
+          { status: 400 }
+        );
+      }
+
+      await supabase.rpc("apply_promotion_to_order", {
+        p_order_no: orderNo,
+        p_promo_code: validPromoCode,
+      });
+
+      let freeStatus: "approved" | "pre_approved" = "pre_approved";
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+      if (serviceRoleKey && supabaseUrl) {
+        try {
+          const supabaseAdmin = createSupabaseAdmin(supabaseUrl, serviceRoleKey, {
+            auth: { persistSession: false, autoRefreshToken: false },
+          });
+          const { data: approveData, error: approveErr } = await supabaseAdmin.rpc(
+            "auto_approve_verified_order",
+            {
+              p_order_no: orderNo,
+              p_admin_note: `Auto-approved free 100% promo (${validPromoCode})`,
+            }
+          );
+          if (!approveErr && approveData?.success) {
+            freeStatus = "approved";
+          }
+        } catch (autoErr) {
+          console.error("Free order auto-approve error:", autoErr);
+        }
+      }
+
+      return NextResponse.json({
+        success: true,
+        orderNo,
+        status: freeStatus,
+        isPreApproved: true,
+        isFreeOrder: true,
+        verifyScore: 100,
+        verifyNotes: freeNotes,
+      });
+    }
+
+    if (!slipUrl) {
+      return NextResponse.json(
+        { error: "กรุณาอัปโหลดภาพสลิปโอนเงิน" },
+        { status: 400 }
+      );
+    }
+
     const numericTransfer = parseFloat(String(transferAmount || 0));
 
     // =========================================================================

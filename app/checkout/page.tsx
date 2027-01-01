@@ -341,7 +341,9 @@ function CheckoutContent() {
     }
   };
 
-  // ส่งข้อมูลแจ้งโอนและตรวจสลิปเบื้องต้น
+  // ส่งข้อมูลแจ้งโอนและตรวจสลิปเบื้องต้น (หรือรับสิทธิ์ฟรี ฿0 โดยไม่ต้องแนบสลิป)
+  const isFreeCheckout = netAmount === 0 && hasCouponDiscount && Boolean(appliedPromoCode);
+
   const handleSubmitPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) {
@@ -349,7 +351,7 @@ function CheckoutContent() {
       return;
     }
 
-    if (!slipFile || !slipPreviewUrl) {
+    if (!isFreeCheckout && (!slipFile || !slipPreviewUrl)) {
       setSubmitError("กรุณาอัปโหลดรูปภาพสลิปโอนเงินก่อนกดยืนยัน");
       return;
     }
@@ -358,25 +360,27 @@ function CheckoutContent() {
     setSubmitError(null);
 
     try {
-      // 1. อัปโหลดไฟล์สลิปขึ้น Supabase Storage (ถ้าเกิดข้อผิดพลาดใช้ Data URL สำรอง)
-      let finalSlipUrl = slipPreviewUrl;
-      try {
-        const ext = slipFile.name.split(".").pop() || "jpg";
-        const filePath = `${currentUser.id}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
-        const { error: uploadErr } = await supabase.storage
-          .from("payment-slips")
-          .upload(filePath, slipFile, { upsert: false });
-
-        if (!uploadErr) {
-          const { data: pubUrl } = supabase.storage
+      let finalSlipUrl = slipPreviewUrl || "";
+      if (!isFreeCheckout && slipFile && slipPreviewUrl) {
+        // 1. อัปโหลดไฟล์สลิปขึ้น Supabase Storage (ถ้าเกิดข้อผิดพลาดใช้ Data URL สำรอง)
+        try {
+          const ext = slipFile.name.split(".").pop() || "jpg";
+          const filePath = `${currentUser.id}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+          const { error: uploadErr } = await supabase.storage
             .from("payment-slips")
-            .getPublicUrl(filePath);
-          if (pubUrl?.publicUrl) {
-            finalSlipUrl = pubUrl.publicUrl;
+            .upload(filePath, slipFile, { upsert: false });
+
+          if (!uploadErr) {
+            const { data: pubUrl } = supabase.storage
+              .from("payment-slips")
+              .getPublicUrl(filePath);
+            if (pubUrl?.publicUrl) {
+              finalSlipUrl = pubUrl.publicUrl;
+            }
           }
+        } catch {
+          // Fallback to slipPreviewUrl
         }
-      } catch {
-        // Fallback to slipPreviewUrl
       }
 
       // 2. ส่งข้อมูลเข้า API ตรวจสลิปเบื้องต้นและบันทึกคำสั่งซื้อ
@@ -747,135 +751,151 @@ function CheckoutContent() {
                 </div>
               )}
 
-              {/* อัปโหลดรูปสลิป */}
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-2">
-                  แนบรูปภาพสลิปโอนเงิน <span className="text-rose-400">*</span>
-                </label>
+              {isFreeCheckout ? (
+                <div className="p-5 rounded-2xl bg-brand-emerald/10 border border-brand-emerald/30 space-y-2 text-center">
+                  <div className="w-12 h-12 rounded-2xl bg-brand-emerald/20 text-brand-emerald flex items-center justify-center mx-auto">
+                    <Sparkles className="w-6 h-6" />
+                  </div>
+                  <div className="text-sm font-extrabold text-white">
+                    ใช้โค้ด <span className="font-mono text-brand-emerald">{appliedPromoCode}</span> สำเร็จ — ยอดชำระ ฿0!
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    ไม่ต้องโอนเงินและไม่ต้องแนบสลิป สามารถกดปุ่มด้านล่างเพื่อรับสิทธิ์เข้าเรียนได้ทันที
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {/* อัปโหลดรูปสลิป */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-300 mb-2">
+                      แนบรูปภาพสลิปโอนเงิน <span className="text-rose-400">*</span>
+                    </label>
 
-                <label className="relative flex flex-col items-center justify-center w-full min-h-[170px] rounded-2xl border-2 border-dashed border-slate-700 hover:border-brand-emerald bg-slate-950/70 cursor-pointer transition-all overflow-hidden p-4 text-center">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFileChange}
-                    className="hidden"
-                  />
-
-                  {slipPreviewUrl ? (
-                    <div className="space-y-2 w-full flex flex-col items-center">
-                      <img
-                        src={slipPreviewUrl}
-                        alt="Slip Preview"
-                        className="max-h-44 rounded-xl border border-slate-700 object-contain shadow-md"
+                    <label className="relative flex flex-col items-center justify-center w-full min-h-[170px] rounded-2xl border-2 border-dashed border-slate-700 hover:border-brand-emerald bg-slate-950/70 cursor-pointer transition-all overflow-hidden p-4 text-center">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleFileChange}
+                        className="hidden"
                       />
-                      <span className="text-[11px] text-brand-emerald font-bold flex items-center gap-1">
-                        <FileCheck2 className="w-3.5 h-3.5" />
-                        คลิกเพื่อเปลี่ยนรูปภาพสลิป
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="space-y-2 py-4">
-                      <div className="w-12 h-12 rounded-2xl bg-slate-800 text-brand-orange flex items-center justify-center mx-auto">
-                        <Upload className="w-6 h-6" />
+
+                      {slipPreviewUrl ? (
+                        <div className="space-y-2 w-full flex flex-col items-center">
+                          <img
+                            src={slipPreviewUrl}
+                            alt="Slip Preview"
+                            className="max-h-44 rounded-xl border border-slate-700 object-contain shadow-md"
+                          />
+                          <span className="text-[11px] text-brand-emerald font-bold flex items-center gap-1">
+                            <FileCheck2 className="w-3.5 h-3.5" />
+                            คลิกเพื่อเปลี่ยนรูปภาพสลิป
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="space-y-2 py-4">
+                          <div className="w-12 h-12 rounded-2xl bg-slate-800 text-brand-orange flex items-center justify-center mx-auto">
+                            <Upload className="w-6 h-6" />
+                          </div>
+                          <div className="text-xs font-bold text-slate-200">
+                            คลิกเพื่อเลือกไฟล์สลิปโอนเงิน
+                          </div>
+                          <p className="text-[11px] text-slate-500">
+                            รองรับไฟล์ JPG, PNG, WEBP จากแอปธนาคาร (ไม่เกิน 8MB)
+                          </p>
+                        </div>
+                      )}
+                    </label>
+
+                    {scanningSlip && (
+                      <div className="mt-2 flex items-center gap-2 text-xs text-brand-emerald">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>กำลังสแกนตรวจสอบ QR Code และข้อมูลสลิปเบื้องต้น...</span>
                       </div>
-                      <div className="text-xs font-bold text-slate-200">
-                        คลิกเพื่อเลือกไฟล์สลิปโอนเงิน
+                    )}
+
+                    {qrScanNotice && (
+                      <div className="mt-2 p-2.5 rounded-xl bg-brand-emerald/10 border border-brand-emerald/30 text-[11px] text-brand-emerald flex items-start gap-2">
+                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>{qrScanNotice}</span>
                       </div>
-                      <p className="text-[11px] text-slate-500">
-                        รองรับไฟล์ JPG, PNG, WEBP จากแอปธนาคาร (ไม่เกิน 8MB)
-                      </p>
+                    )}
+                  </div>
+
+                  {/* ข้อมูลประกอบสลิป */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                        ยอดเงินที่โอน (บาท) <span className="text-rose-400">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        required
+                        value={transferAmount}
+                        onChange={(e) => setTransferAmount(e.target.value)}
+                        className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white font-bold focus:outline-none focus:border-brand-emerald"
+                      />
                     </div>
-                  )}
-                </label>
 
-                {scanningSlip && (
-                  <div className="mt-2 flex items-center gap-2 text-xs text-brand-emerald">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>กำลังสแกนตรวจสอบ QR Code และข้อมูลสลิปเบื้องต้น...</span>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                        เลขที่รายการบนสลิป (6 ตัวท้ายขึ้นไป) <span className="text-rose-400">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        minLength={6}
+                        value={bankRefNo}
+                        onChange={(e) => setBankRefNo(e.target.value)}
+                        placeholder="เช่น 202611119821..."
+                        className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white font-mono focus:outline-none focus:border-brand-emerald"
+                      />
+                    </div>
                   </div>
-                )}
 
-                {qrScanNotice && (
-                  <div className="mt-2 p-2.5 rounded-xl bg-brand-emerald/10 border border-brand-emerald/30 text-[11px] text-brand-emerald flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>{qrScanNotice}</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="sm:col-span-1">
+                      <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                        วันที่โอน
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={transferDate}
+                        onChange={(e) => setTransferDate(e.target.value)}
+                        className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white [color-scheme:dark] focus:outline-none focus:border-brand-emerald"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-1">
+                      <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                        เวลาที่โอน
+                      </label>
+                      <input
+                        type="time"
+                        required
+                        value={transferTime}
+                        onChange={(e) => setTransferTime(e.target.value)}
+                        className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white [color-scheme:dark] focus:outline-none focus:border-brand-emerald"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-1">
+                      <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                        ชื่อผู้โอน <span className="text-rose-400">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={senderName}
+                        onChange={(e) => setSenderName(e.target.value)}
+                        placeholder="ชื่อ-นามสกุล"
+                        className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-brand-emerald"
+                      />
+                    </div>
                   </div>
-                )}
-              </div>
-
-              {/* ข้อมูลประกอบสลิป */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                    ยอดเงินที่โอน (บาท) <span className="text-rose-400">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    value={transferAmount}
-                    onChange={(e) => setTransferAmount(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white font-bold focus:outline-none focus:border-brand-emerald"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                    เลขที่รายการบนสลิป (6 ตัวท้ายขึ้นไป) <span className="text-rose-400">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    minLength={6}
-                    value={bankRefNo}
-                    onChange={(e) => setBankRefNo(e.target.value)}
-                    placeholder="เช่น 202611119821..."
-                    className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white font-mono focus:outline-none focus:border-brand-emerald"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-1">
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                    วันที่โอน
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={transferDate}
-                    onChange={(e) => setTransferDate(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-brand-emerald"
-                  />
-                </div>
-
-                <div className="sm:col-span-1">
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                    เวลาที่โอน
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={transferTime}
-                    onChange={(e) => setTransferTime(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-brand-emerald"
-                  />
-                </div>
-
-                <div className="sm:col-span-1">
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                    ชื่อผู้โอน <span className="text-rose-400">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={senderName}
-                    onChange={(e) => setSenderName(e.target.value)}
-                    placeholder="ชื่อ-นามสกุล"
-                    className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-brand-emerald"
-                  />
-                </div>
-              </div>
+                </>
+              )}
 
               {/* สรุปยอดชำระ */}
               <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
@@ -885,7 +905,11 @@ function CheckoutContent() {
                 </div>
                 {discountAmount > 0 && (
                   <div className="flex justify-between text-brand-emerald">
-                    <span>ส่วนลดคูปองพาร์ทเนอร์ (5%)</span>
+                    <span>
+                      {appliedPromoCode
+                        ? `ส่วนลดโค้ด ${appliedPromoCode}`
+                        : "ส่วนลดคูปองพาร์ทเนอร์ (5%)"}
+                    </span>
                     <span>-฿{discountAmount.toLocaleString()}</span>
                   </div>
                 )}
@@ -910,12 +934,20 @@ function CheckoutContent() {
                 {isSubmitting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>กำลังตรวจสลิปเบื้องต้นและเปิดสิทธิ์...</span>
+                    <span>
+                      {isFreeCheckout
+                        ? "กำลังเปิดสิทธิ์เข้าเรียนฟรี..."
+                        : "กำลังตรวจสลิปและเปิดสิทธิ์..."}
+                    </span>
                   </>
                 ) : (
                   <>
                     <Sparkles className="w-4 h-4 fill-white" />
-                    <span>ยืนยันการโอนเงิน & รับสิทธิ์เข้าเรียนทันที</span>
+                    <span>
+                      {isFreeCheckout
+                        ? "รับสิทธิ์เรียนฟรีทันที (ไม่ต้องแนบสลิป)"
+                        : "ยืนยันการโอนเงิน & รับสิทธิ์เข้าเรียนทันที"}
+                    </span>
                   </>
                 )}
               </button>

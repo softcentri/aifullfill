@@ -52,6 +52,19 @@ function toDatetimeLocal(iso: string | null): string {
   )}:${pad(d.getMinutes())}`;
 }
 
+function formatThaiPreview(localVal: string): string {
+  if (!localVal) return "";
+  const d = new Date(localVal);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleString("th-TH", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export default function AdminPromotionsPage() {
   const [promotions, setPromotions] = useState<PromotionItem[]>([]);
   const [packages, setPackages] = useState<PackageOption[]>([]);
@@ -570,22 +583,38 @@ export default function AdminPromotionsPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-300 font-bold mb-1">เริ่มใช้โค้ดได้ตั้งแต่</label>
+                  <label className="block text-slate-300 font-bold mb-1">
+                    เริ่มใช้โค้ดได้ตั้งแต่ (ค.ศ.)
+                  </label>
                   <input
                     type="datetime-local"
                     value={form.starts_at}
                     onChange={(e) => setForm({ ...form, starts_at: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white"
+                    onClick={(e) => (e.currentTarget as any).showPicker?.()}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white [color-scheme:dark] cursor-pointer focus:outline-none focus:border-brand-orange"
                   />
+                  {form.starts_at && (
+                    <div className="text-[10px] text-brand-emerald mt-1">
+                      ตรงกับ: {formatThaiPreview(form.starts_at)} น.
+                    </div>
+                  )}
                 </div>
                 <div>
-                  <label className="block text-slate-300 font-bold mb-1">โค้ดหมดอายุวันที่</label>
+                  <label className="block text-slate-300 font-bold mb-1">
+                    โค้ดหมดอายุวันที่ (ค.ศ.)
+                  </label>
                   <input
                     type="datetime-local"
                     value={form.expires_at}
                     onChange={(e) => setForm({ ...form, expires_at: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white"
+                    onClick={(e) => (e.currentTarget as any).showPicker?.()}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white [color-scheme:dark] cursor-pointer focus:outline-none focus:border-brand-orange"
                   />
+                  {form.expires_at && (
+                    <div className="text-[10px] text-brand-emerald mt-1">
+                      ตรงกับ: {formatThaiPreview(form.expires_at)} น.
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -600,22 +629,38 @@ export default function AdminPromotionsPage() {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-300 font-bold mb-1">วันเริ่มสิทธิ์เรียน</label>
+                    <label className="block text-slate-300 font-bold mb-1">
+                      วันเริ่มสิทธิ์เรียน (ค.ศ.)
+                    </label>
                     <input
                       type="datetime-local"
                       value={form.access_starts_at}
                       onChange={(e) => setForm({ ...form, access_starts_at: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white"
+                      onClick={(e) => (e.currentTarget as any).showPicker?.()}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white [color-scheme:dark] cursor-pointer focus:outline-none focus:border-brand-emerald"
                     />
+                    {form.access_starts_at && (
+                      <div className="text-[10px] text-brand-emerald mt-1">
+                        ตรงกับ: {formatThaiPreview(form.access_starts_at)} น.
+                      </div>
+                    )}
                   </div>
                   <div>
-                    <label className="block text-slate-300 font-bold mb-1">วันสิ้นสุดสิทธิ์เรียน</label>
+                    <label className="block text-slate-300 font-bold mb-1">
+                      วันสิ้นสุดสิทธิ์เรียน (ค.ศ.)
+                    </label>
                     <input
                       type="datetime-local"
                       value={form.access_expires_at}
                       onChange={(e) => setForm({ ...form, access_expires_at: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white"
+                      onClick={(e) => (e.currentTarget as any).showPicker?.()}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white [color-scheme:dark] cursor-pointer focus:outline-none focus:border-brand-emerald"
                     />
+                    {form.access_expires_at && (
+                      <div className="text-[10px] text-brand-emerald mt-1">
+                        ตรงกับ: {formatThaiPreview(form.access_expires_at)} น.
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
