@@ -273,12 +273,12 @@ export async function POST(request: Request) {
       );
     }
 
-    // บันทึกโค้ดโปรโมชั่นและเพิ่มจำนวนครั้งการใช้งาน (ถ้ามี)
+    // บันทึกโค้ดโปรโมชั่น เพิ่มจำนวนครั้งการใช้งาน และตั้งวันหมดอายุสิทธิ์เรียน (ถ้าโค้ดกำหนดไว้)
     if (validPromoCode) {
-      await Promise.all([
-        supabase.from("payment_orders").update({ promo_code: validPromoCode }).eq("order_no", orderNo),
-        supabase.rpc("increment_promotion_usage", { p_code: validPromoCode }),
-      ]);
+      await supabase.rpc("apply_promotion_to_order", {
+        p_order_no: orderNo,
+        p_promo_code: validPromoCode,
+      });
     }
 
     return NextResponse.json({

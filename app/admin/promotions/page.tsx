@@ -30,6 +30,8 @@ interface PromotionItem {
   used_count: number;
   starts_at: string | null;
   expires_at: string | null;
+  access_starts_at: string | null;
+  access_expires_at: string | null;
   is_active: boolean;
 }
 
@@ -73,6 +75,8 @@ export default function AdminPromotionsPage() {
     max_uses: "",
     starts_at: "",
     expires_at: "",
+    access_starts_at: "",
+    access_expires_at: "",
     is_active: true,
   });
 
@@ -122,6 +126,8 @@ export default function AdminPromotionsPage() {
       max_uses: "",
       starts_at: "",
       expires_at: "",
+      access_starts_at: "",
+      access_expires_at: "",
       is_active: true,
     });
     setModalOpen(true);
@@ -144,6 +150,8 @@ export default function AdminPromotionsPage() {
       max_uses: promo.max_uses !== null ? String(promo.max_uses) : "",
       starts_at: toDatetimeLocal(promo.starts_at),
       expires_at: toDatetimeLocal(promo.expires_at),
+      access_starts_at: toDatetimeLocal(promo.access_starts_at),
+      access_expires_at: toDatetimeLocal(promo.access_expires_at),
       is_active: promo.is_active,
     });
     setModalOpen(true);
@@ -383,17 +391,27 @@ export default function AdminPromotionsPage() {
 
                     <td className="py-3.5 px-4 text-[11px] text-slate-400 space-y-0.5">
                       <div>
-                        เริ่ม:{" "}
+                        ใช้โค้ด:{" "}
                         {promo.starts_at
                           ? new Date(promo.starts_at).toLocaleDateString("th-TH")
-                          : "ทันที"}
-                      </div>
-                      <div>
-                        สิ้นสุด:{" "}
+                          : "ทันที"}{" "}
+                        –{" "}
                         {promo.expires_at
                           ? new Date(promo.expires_at).toLocaleDateString("th-TH")
-                          : "ไม่มีกำหนด"}
+                          : "ไม่จำกัด"}
                       </div>
+                      {(promo.access_starts_at || promo.access_expires_at) && (
+                        <div className="text-brand-emerald font-semibold">
+                          สิทธิ์เรียน:{" "}
+                          {promo.access_starts_at
+                            ? new Date(promo.access_starts_at).toLocaleDateString("th-TH")
+                            : "ทันที"}{" "}
+                          –{" "}
+                          {promo.access_expires_at
+                            ? new Date(promo.access_expires_at).toLocaleDateString("th-TH")
+                            : "ตามแพ็กเกจ"}
+                        </div>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-4 text-center">
@@ -552,7 +570,7 @@ export default function AdminPromotionsPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-300 font-bold mb-1">เริ่มใช้งานได้ตั้งแต่</label>
+                  <label className="block text-slate-300 font-bold mb-1">เริ่มใช้โค้ดได้ตั้งแต่</label>
                   <input
                     type="datetime-local"
                     value={form.starts_at}
@@ -561,13 +579,44 @@ export default function AdminPromotionsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-300 font-bold mb-1">หมดอายุวันที่</label>
+                  <label className="block text-slate-300 font-bold mb-1">โค้ดหมดอายุวันที่</label>
                   <input
                     type="datetime-local"
                     value={form.expires_at}
                     onChange={(e) => setForm({ ...form, expires_at: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white"
                   />
+                </div>
+              </div>
+
+              <div className="bg-brand-emerald/10 border border-brand-emerald/30 rounded-2xl p-3.5 space-y-2.5">
+                <div className="space-y-0.5">
+                  <div className="text-brand-emerald font-bold">
+                    กำหนดช่วงเวลาสิทธิ์การเรียนตายตัว (ไม่บังคับ)
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    สำหรับคนที่ใช้โค้ดนี้ เช่น เรียนได้ตั้งแต่ 1 – 31 ม.ค. 2027 (เว้นว่าง = นับวันตามแพ็กเกจปกติ)
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-300 font-bold mb-1">วันเริ่มสิทธิ์เรียน</label>
+                    <input
+                      type="datetime-local"
+                      value={form.access_starts_at}
+                      onChange={(e) => setForm({ ...form, access_starts_at: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-300 font-bold mb-1">วันสิ้นสุดสิทธิ์เรียน</label>
+                    <input
+                      type="datetime-local"
+                      value={form.access_expires_at}
+                      onChange={(e) => setForm({ ...form, access_expires_at: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white"
+                    />
+                  </div>
                 </div>
               </div>
 

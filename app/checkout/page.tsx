@@ -242,9 +242,16 @@ function CheckoutContent() {
         }
         setPromoDiscountAmount(discountVal);
         setHasCouponDiscount(true);
+        const accessNote = data.access_expires_at
+          ? ` • สิทธิ์เรียนถึง ${new Date(data.access_expires_at).toLocaleDateString("th-TH", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+            })}`
+          : "";
         setCouponMessage({
           type: "success",
-          text: `${data.message} (ลดทันที ฿${discountVal.toLocaleString()})`,
+          text: `${data.message} (ลดทันที ฿${discountVal.toLocaleString()}${accessNote})`,
         });
       }
     } catch {

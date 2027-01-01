@@ -10,6 +10,16 @@ function sanitizeCode(raw: string): string {
     .replace(/[^A-Z0-9_-]/g, "");
 }
 
+function parseDateTimeIso(raw: any): string | null {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  // หากเป็นค่า datetime-local ที่ไม่มี timezone offset ให้ตีความเป็นเวลาไทย (+07:00)
+  const hasTz = /[zZ]|[+-]\d{2}:\d{2}$/.test(s);
+  const d = new Date(hasTz ? s : `${s}+07:00`);
+  return isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 // GET: ดึงรายการโปรโมชั่น / โค้ดส่วนลดทั้งหมด (Admin)
 export async function GET() {
   const auth = await verifyAdmin();
@@ -89,8 +99,10 @@ export async function POST(request: Request) {
         body.max_uses !== "" && body.max_uses !== null && body.max_uses !== undefined
           ? Math.max(1, Math.floor(Number(body.max_uses)))
           : null,
-      starts_at: body.starts_at ? new Date(body.starts_at).toISOString() : null,
-      expires_at: body.expires_at ? new Date(body.expires_at).toISOString() : null,
+      starts_at: parseDateTimeIso(body.starts_at),
+      expires_at: parseDateTimeIso(body.expires_at),
+      access_starts_at: parseDateTimeIso(body.access_starts_at),
+      access_expires_at: parseDateTimeIso(body.access_expires_at),
       is_active: body.is_active !== undefined ? Boolean(body.is_active) : true,
       updated_at: new Date().toISOString(),
     };
@@ -161,9 +173,13 @@ export async function PATCH(request: Request) {
           : Math.max(1, Math.floor(Number(updates.max_uses)));
     }
     if (updates.starts_at !== undefined)
-      cleanUpdates.starts_at = updates.starts_at ? new Date(updates.starts_at).toISOString() : null;
+      cleanUpdates.starts_at = parseDateTimeIso(updates.starts_at);
     if (updates.expires_at !== undefined)
-      cleanUpdates.expires_at = updates.expires_at ? new Date(updates.expires_at).toISOString() : null;
+      cleanUpdates.expires_at = parseDateTimeIso(updates.expires_at);
+    if (updates.access_starts_at !== undefined)
+      cleanUpdates.access_starts_at = parseDateTimeIso(updates.access_starts_at);
+    if (updates.access_expires_at !== undefined)
+      cleanUpdates.access_expires_at = parseDateTimeIso(updates.access_expires_at);
     if (updates.is_active !== undefined) cleanUpdates.is_active = Boolean(updates.is_active);
 
     const { data, error } = await auth.supabase
