@@ -180,6 +180,165 @@ export default function AdminCoursesPage() {
     }
   };
 
+  // Bunny Stream Video Upload State (Direct TUS upload from browser)
+  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
+  const [videoUploadProgress, setVideoUploadProgress] = useState(0);
+  const [videoUploadStatus, setVideoUploadStatus] = useState("");
+
+  // Bunny Storage Attachment Upload State
+  const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
+
+  const handleUploadEpisodeVideoToBunny = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("video/")) {
+      showAlert("error", "กรุณาเลือกไฟล์วิดีโอเท่านั้น (MP4, MOV, MKV, WebM)");
+      e.target.value = "";
+      return;
+    }
+
+    setIsUploadingVideo(true);
+    setVideoUploadProgress(0);
+    setVideoUploadStatus("กำลังสร้างรายการวิดีโอบน Bunny Stream...");
+
+    try {
+      const videoTitle =
+        episodeFormData.title?.trim() ||
+        `${studioCourse?.title || "Lesson"} - ${file.name}`;
+
+      const initRes = await fetch("/api/admin/bunny/stream-init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: videoTitle }),
+      });
+      const initData = await initRes.json();
+      if (!initRes.ok || !initData.success) {
+        throw new Error(initData.error || "ไม่สามารถเริ่มต้นอัปโหลดไปยัง Bunny Stream ได้");
+      }
+
+      const authHeaders: Record<string, string> = {
+        AuthorizationSignature: initData.signature,
+        AuthorizationExpire: String(initData.expirationTime),
+        VideoId: initData.videoId,
+        LibraryId: String(initData.libraryId),
+      };
+
+      setVideoUploadStatus("กำลังเตรียมเชื่อมต่อ TUS Upload...");
+      const createTusRes = await fetch(initData.tusEndpoint, {
+        method: "POST",
+        headers: {
+          ...authHeaders,
+          "Tus-Resumable": "1.0.0",
+          "Upload-Length": String(file.size),
+          "Upload-Metadata": `filetype ${btoa(file.type || "video/mp4")},title ${btoa(
+            unescape(encodeURIComponent(videoTitle))
+          )}`,
+        },
+      });
+
+      if (!createTusRes.ok) {
+        throw new Error(`เตรียมการอัปโหลด TUS ไม่สำเร็จ (${createTusRes.status})`);
+      }
+
+      const locationHeader = createTusRes.headers.get("Location");
+      const uploadUrl = locationHeader
+        ? locationHeader.startsWith("http")
+          ? locationHeader
+          : `https://video.bunnycdn.com${locationHeader}`
+        : initData.tusEndpoint;
+
+      // Chunked PATCH upload (5 MB per chunk) with live progress %
+      const CHUNK_SIZE = 5 * 1024 * 1024;
+      let offset = 0;
+
+      while (offset < file.size) {
+        const end = Math.min(offset + CHUNK_SIZE, file.size);
+        const chunk = file.slice(offset, end);
+
+        setVideoUploadStatus(
+          `กำลังอัปโหลด... ${Math.round((offset / file.size) * 100)}% (${(
+            offset /
+            (1024 * 1024)
+          ).toFixed(1)} / ${(file.size / (1024 * 1024)).toFixed(1)} MB)`
+        );
+
+        const patchRes = await fetch(uploadUrl, {
+          method: "PATCH",
+          headers: {
+            ...authHeaders,
+            "Tus-Resumable": "1.0.0",
+            "Upload-Offset": String(offset),
+            "Content-Type": "application/offset+octet-stream",
+          },
+          body: chunk,
+        });
+
+        if (!patchRes.ok) {
+          throw new Error(`อัปโหลดข้อมูลไม่สำเร็จ (${patchRes.status})`);
+        }
+
+        const nextOffsetHeader = patchRes.headers.get("Upload-Offset");
+        offset = nextOffsetHeader ? parseInt(nextOffsetHeader, 10) : end;
+        setVideoUploadProgress(Math.min(100, Math.round((offset / file.size) * 100)));
+      }
+
+      setVideoUploadProgress(100);
+      setVideoUploadStatus("อัปโหลดเสร็จสมบูรณ์! (Bunny Stream กำลังประมวลผลคลิป)");
+      setEpisodeFormData((prev) => ({
+        ...prev,
+        video_url: initData.embedUrl,
+      }));
+      showAlert(
+        "success",
+        "อัปโหลดคลิปขึ้น Bunny Stream สำเร็จแล้ว! ลิงก์ถูกใส่ในช่อง Video URL อัตโนมัติ (อย่าลืมกดบันทึกบทเรียน)"
+      );
+    } catch (err: any) {
+      console.error("Bunny Stream upload error:", err);
+      setVideoUploadStatus("");
+      showAlert("error", err.message || "อัปโหลดคลิปขึ้น Bunny Stream ไม่สำเร็จ");
+    } finally {
+      setIsUploadingVideo(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleUploadAttachmentToBunny = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploadingAttachment(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("folder", `courses/${studioCourse?.slug || "general"}/attachments`);
+
+      const res = await fetch("/api/admin/bunny/storage-upload", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "อัปโหลดไฟล์ขึ้น Bunny Storage ไม่สำเร็จ");
+      }
+
+      setAttachmentFormData((prev) => ({
+        ...prev,
+        title: prev.title || file.name.replace(/\.[^/.]+$/, ""),
+        file_url: data.url,
+        file_size: data.fileSize || prev.file_size,
+        file_type: data.fileType || prev.file_type,
+      }));
+      showAlert("success", "อัปโหลดไฟล์ขึ้น Bunny Storage สำเร็จแล้ว!");
+    } catch (err: any) {
+      console.error("Bunny Storage upload error:", err);
+      showAlert("error", err.message || "อัปโหลดไฟล์ขึ้น Bunny Storage ไม่สำเร็จ");
+    } finally {
+      setIsUploadingAttachment(false);
+      e.target.value = "";
+    }
+  };
+
   // 2. Studio Modal (Episodes & Attachments Management)
   const [studioCourse, setStudioCourse] = useState<Course | null>(null);
   const [studioTab, setStudioTab] = useState<"episodes" | "attachments">("episodes");
@@ -1500,9 +1659,54 @@ export default function AdminCoursesPage() {
 
                   {/* Video URL */}
                   <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">
-                      ลิงก์วิดีโอ (รองรับ YouTube และ Bunny.net Stream)
-                    </label>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                      <label className="block text-xs font-semibold text-slate-300">
+                        ลิงก์วิดีโอ (YouTube / Bunny Stream / Vimeo)
+                      </label>
+                      <label
+                        className={`cursor-pointer px-3 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 border transition-all ${
+                          isUploadingVideo
+                            ? "bg-slate-800 text-slate-400 border-slate-700 cursor-not-allowed"
+                            : "bg-brand-orange/15 hover:bg-brand-orange/25 text-brand-orange border-brand-orange/30"
+                        }`}
+                      >
+                        {isUploadingVideo ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {isUploadingVideo
+                            ? `กำลังอัปโหลด ${videoUploadProgress}%`
+                            : "อัปโหลดคลิปขึ้น Bunny Stream"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="video/*"
+                          className="hidden"
+                          disabled={isUploadingVideo}
+                          onChange={handleUploadEpisodeVideoToBunny}
+                        />
+                      </label>
+                    </div>
+
+                    {(isUploadingVideo || videoUploadStatus) && (
+                      <div className="mb-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-300">{videoUploadStatus}</span>
+                          <span className="font-mono font-bold text-brand-emerald">
+                            {videoUploadProgress}%
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full bg-brand-emerald transition-all duration-200"
+                            style={{ width: `${videoUploadProgress}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
                     <input
                       type="text"
                       placeholder="เช่น https://www.youtube.com/watch?v=... หรือ https://iframe.mediadelivery.net/embed/..."
@@ -1762,6 +1966,33 @@ export default function AdminCoursesPage() {
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
                   ลิงก์ดาวน์โหลด (URL) <span className="text-rose-500">*</span>
                 </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <span className="text-[11px] text-slate-400">
+                    ไฟล์ไม่เกิน 4 MB อัปขึ้น Bunny Storage ได้ทันที
+                  </span>
+                  <label
+                    className={`cursor-pointer px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 border transition-all ${
+                      isUploadingAttachment
+                        ? "bg-slate-800 text-slate-400 border-slate-700 cursor-not-allowed"
+                        : "bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border-indigo-500/30"
+                    }`}
+                  >
+                    {isUploadingAttachment ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Upload className="w-3 h-3" />
+                    )}
+                    <span>
+                      {isUploadingAttachment ? "กำลังอัปโหลด..." : "อัปโหลดขึ้น Bunny Storage"}
+                    </span>
+                    <input
+                      type="file"
+                      className="hidden"
+                      disabled={isUploadingAttachment}
+                      onChange={handleUploadAttachmentToBunny}
+                    />
+                  </label>
+                </div>
                 <input
                   type="url"
                   required

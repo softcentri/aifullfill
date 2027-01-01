@@ -106,7 +106,13 @@ function LoginForm() {
         },
       });
       if (error) {
-        setErrorMessage(`ไม่สามารถส่งอีเมลได้: ${error.message}`);
+        if (/rate limit/i.test(error.message)) {
+          setErrorMessage(
+            "ขณะนี้ระบบส่งอีเมลยืนยันตัวตนเต็มชั่วคราว กรุณากดปุ่ม 'เข้าสู่ระบบด้วย Google' ด้านล่างเพื่อสมัครและเข้าใช้งานได้ทันทีครับ"
+          );
+        } else {
+          setErrorMessage(`ไม่สามารถส่งอีเมลได้: ${error.message}`);
+        }
       } else {
         setSuccessMessage("ส่งอีเมลยืนยันตัวตนใหม่อีกครั้งเรียบร้อยแล้ว! กรุณาตรวจสอบใน Inbox หรือโฟลเดอร์ Junk/Spam");
       }
@@ -154,6 +160,10 @@ function LoginForm() {
         if (error.message.includes("already registered")) {
           setErrorMessage("อีเมลนี้ถูกลงทะเบียนในระบบแล้ว กรุณาเลือกแท็บ 'เข้าสู่ระบบ'");
           setMode("signin");
+        } else if (/rate limit/i.test(error.message)) {
+          setErrorMessage(
+            "ขณะนี้มีผู้สมัครด้วยอีเมลจำนวนมากทำให้ระบบส่งอีเมลยืนยันตัวตนเต็มชั่วคราว แนะนำให้กดปุ่ม 'เข้าสู่ระบบด้วย Google' ด้านล่างเพื่อเข้าใช้งานได้ทันทีครับ"
+          );
         } else {
           setErrorMessage(error.message);
         }
