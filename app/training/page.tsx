@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { MonthlyLiveSchedule } from "@/components/MonthlyLiveSchedule";
 import { 
   Users, 
   MapPin, 
@@ -311,6 +312,13 @@ export default function TrainingPage() {
           </div>
         </div>
 
+
+        {/* =========================================================================
+            4.5 ตารางเรียนสดประจำเดือน (On-site & Zoom Premium)
+        ========================================================================= */}
+        <div id="monthly-schedule" className="max-w-5xl mx-auto scroll-mt-24">
+          <MonthlyLiveSchedule />
+        </div>
 
         {/* =========================================================================
             5. FINAL CALL TO ACTION BOX (พร้อมเริ่มเรียนแล้วหรือยัง?)

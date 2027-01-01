@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { MonthlyLiveSchedule } from "@/components/MonthlyLiveSchedule";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { 
@@ -807,7 +808,14 @@ export default function MemberDashboardPage() {
         ========================================================================= */}
         {activeTab === "overview" && (
           <div className="space-y-8 animate-in fade-in duration-200">
-            
+
+            {/* ประกาศ Zoom สำหรับสมาชิก Premium ขึ้นไป */}
+            <MonthlyLiveSchedule
+              compact
+              defaultType="zoom"
+              title="ประกาศห้องเรียนสด Zoom (สำหรับสมาชิก Premium)"
+            />
+
             {/* Quick Actions (แสดงเฉพาะสิทธิ์ที่มีใน Package) */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {myCourses.length > 0 && (

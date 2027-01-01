@@ -23,6 +23,7 @@ import {
   Package,
   Layers,
   Tag,
+  Calendar,
 } from "lucide-react";
 
 export default function AdminLayout({
@@ -167,6 +168,11 @@ export default function AdminLayout({
       name: "โปรโมชั่น & โค้ดส่วนลด (Promotions)",
       href: "/admin/promotions",
       icon: Tag,
+    },
+    {
+      name: "ตารางเรียนสด & Zoom (Live)",
+      href: "/admin/live-schedules",
+      icon: Calendar,
     },
     {
       name: "พาร์ทเนอร์ & ค่าคอม (Affiliates)",
