@@ -27,6 +27,7 @@ interface CourseItem {
   slug: string;
   title: string;
   description: string;
+  thumbnail_url?: string | null;
   category: string;
   required_tier: "standard" | "premium";
   instructor: string;
@@ -226,6 +227,7 @@ export default function CoursesPage() {
             slug,
             title,
             description,
+            thumbnail_url,
             instructor,
             required_tier,
             course_episodes (
@@ -271,6 +273,7 @@ export default function CoursesPage() {
               slug: c.slug,
               title: c.title,
               description: c.description || "",
+              thumbnail_url: c.thumbnail_url || null,
               category: cat,
               required_tier: c.required_tier,
               instructor: c.instructor || "อาจารย์อั๋น (AIEbookAcademy)",
@@ -557,11 +560,19 @@ function CourseCard({ course, userSub }: { course: CourseItem; userSub: any }) {
           <span>{course.episodes_count} บทเรียน</span>
         </div>
 
-        {/* Visual Cover Placeholder */}
-        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-800 to-slate-950 text-slate-400 p-4 text-center group-hover:scale-105 transition-transform duration-300">
-          <PlayCircle className="w-10 h-10 text-white/40 group-hover:text-brand-orange group-hover:scale-110 transition-all mb-1" />
-          <span className="text-xs font-semibold text-slate-300 line-clamp-1">{course.title}</span>
-        </div>
+        {/* Cover Image or Placeholder */}
+        {course.thumbnail_url ? (
+          <img
+            src={course.thumbnail_url}
+            alt={course.title}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          />
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-800 to-slate-950 text-slate-400 p-4 text-center group-hover:scale-105 transition-transform duration-300">
+            <PlayCircle className="w-10 h-10 text-white/40 group-hover:text-brand-orange group-hover:scale-110 transition-all mb-1" />
+            <span className="text-xs font-semibold text-slate-300 line-clamp-1">{course.title}</span>
+          </div>
+        )}
       </Link>
 
       {/* Card Body */}

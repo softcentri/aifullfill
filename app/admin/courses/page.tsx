@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { createClient } from "@/utils/supabase/client";
 import {
   BookOpen,
   Plus,
@@ -28,6 +29,8 @@ import {
   Layers,
   Sparkles,
   HelpCircle,
+  Upload,
+  Image as ImageIcon,
   Film,
   FolderDown,
   ChevronDown,
@@ -100,7 +103,18 @@ export default function AdminCoursesPage() {
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedTier, setSelectedTier] = useState("all");
+  const [customCategories, setCustomCategories] = useState<string[]>([]);
+  const [addingNewCategory, setAddingNewCategory] = useState(false);
+  const [newCategoryInput, setNewCategoryInput] = useState("");
   const [alert, setAlert] = useState<{ type: "success" | "error"; message: string } | null>(null);
+
+  const allCategories = Array.from(
+    new Set([
+      ...CATEGORY_PRESETS,
+      ...courses.map((c) => (c.category || "").trim()).filter(Boolean),
+      ...customCategories,
+    ])
+  );
 
   // 1. Course Modal State
   const [isCourseModalOpen, setIsCourseModalOpen] = useState(false);
@@ -120,6 +134,51 @@ export default function AdminCoursesPage() {
     order_number: 0,
   });
   const [isSubmittingCourse, setIsSubmittingCourse] = useState(false);
+  const [isUploadingThumbnail, setIsUploadingThumbnail] = useState(false);
+
+  // อัปโหลดรูปปกคอร์สขึ้น Supabase Storage (bucket: app-covers / folder: courses/)
+  const handleUploadCourseThumbnail = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      showAlert("error", "กรุณาเลือกไฟล์รูปภาพเท่านั้น (PNG, JPG, WebP)");
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      showAlert("error", "ขนาดไฟล์ภาพต้องไม่เกิน 5 MB");
+      return;
+    }
+
+    setIsUploadingThumbnail(true);
+    try {
+      const supabase = createClient();
+      const ext = file.name.split(".").pop()?.toLowerCase() || "png";
+      const safeSlug = (courseFormData.slug || courseFormData.title || "course")
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-_]/g, "-")
+        .slice(0, 40) || "course";
+      const filePath = `courses/${safeSlug}-${Date.now()}.${ext}`;
+
+      const { error: uploadErr } = await supabase.storage
+        .from("app-covers")
+        .upload(filePath, file, { upsert: true });
+
+      if (uploadErr) throw uploadErr;
+
+      const { data: urlData } = supabase.storage.from("app-covers").getPublicUrl(filePath);
+      setCourseFormData((prev) => ({ ...prev, thumbnail_url: urlData.publicUrl }));
+      showAlert("success", "อัปโหลดรูปปกคอร์สขึ้น Supabase Storage เรียบร้อยแล้ว");
+    } catch (err: any) {
+      console.error("Upload course thumbnail error:", err);
+      showAlert("error", err.message || "อัปโหลดรูปปกคอร์สไม่สำเร็จ");
+    } finally {
+      setIsUploadingThumbnail(false);
+      e.target.value = "";
+    }
+  };
 
   // 2. Studio Modal (Episodes & Attachments Management)
   const [studioCourse, setStudioCourse] = useState<Course | null>(null);
@@ -590,7 +649,7 @@ export default function AdminCoursesPage() {
             className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-brand-emerald"
           >
             <option value="all">ทุกหมวดหมู่ (All Categories)</option>
-            {CATEGORY_PRESETS.map((cat, i) => (
+            {allCategories.map((cat, i) => (
               <option key={i} value={cat}>{cat}</option>
             ))}
           </select>
@@ -827,22 +886,66 @@ export default function AdminCoursesPage() {
               {/* Category & Tier Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    หมวดหมู่คอร์ส (Category)
-                  </label>
-                  <input
-                    type="text"
-                    list="categories-list"
-                    placeholder="เลือกหรือพิมพ์หมวดหมู่..."
-                    value={courseFormData.category}
-                    onChange={(e) => setCourseFormData({ ...courseFormData, category: e.target.value })}
-                    className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-emerald"
-                  />
-                  <datalist id="categories-list">
-                    {CATEGORY_PRESETS.map((cat, i) => (
-                      <option key={i} value={cat} />
-                    ))}
-                  </datalist>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-300">
+                      หมวดหมู่คอร์ส (Category)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setAddingNewCategory(!addingNewCategory)}
+                      className="text-[10px] font-bold text-brand-orange hover:text-amber-300 underline"
+                    >
+                      {addingNewCategory ? "เลือกจากรายการ" : "+ เพิ่มหมวดใหม่"}
+                    </button>
+                  </div>
+
+                  {addingNewCategory ? (
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={newCategoryInput}
+                        onChange={(e) => setNewCategoryInput(e.target.value)}
+                        placeholder="พิมพ์ชื่อหมวดหมู่คอร์สใหม่..."
+                        className="flex-1 px-3 py-2 bg-slate-950 border border-brand-orange rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const clean = newCategoryInput.trim();
+                          if (clean) {
+                            if (!allCategories.includes(clean)) {
+                              setCustomCategories((prev) => [...prev, clean]);
+                            }
+                            setCourseFormData((prev) => ({ ...prev, category: clean }));
+                          }
+                          setNewCategoryInput("");
+                          setAddingNewCategory(false);
+                        }}
+                        className="px-3 py-2 rounded-xl bg-brand-orange hover:bg-brand-orange-hover text-white text-xs font-bold shrink-0"
+                      >
+                        เพิ่ม & ใช้
+                      </button>
+                    </div>
+                  ) : (
+                    <select
+                      value={courseFormData.category}
+                      onChange={(e) =>
+                        setCourseFormData({ ...courseFormData, category: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-brand-emerald"
+                    >
+                      {[
+                        ...allCategories,
+                        ...(courseFormData.category && !allCategories.includes(courseFormData.category)
+                          ? [courseFormData.category]
+                          : []),
+                      ].map((cat, i) => (
+                        <option key={i} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
 
                 <div>
@@ -903,23 +1006,66 @@ export default function AdminCoursesPage() {
                 </div>
               </div>
 
-              {/* Thumbnail URL with Live Preview */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  รูปภาพปก Thumbnail URL
+              {/* Thumbnail Upload & URL with Live Preview */}
+              <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+                <label className="block text-xs font-semibold text-slate-200">
+                  รูปภาพปกคอร์ส (Thumbnail 16:9) — อัปโหลดขึ้น Supabase หรือวาง URL
                 </label>
-                <input
-                  type="url"
-                  placeholder="https://images.unsplash.com/..."
-                  value={courseFormData.thumbnail_url}
-                  onChange={(e) => setCourseFormData({ ...courseFormData, thumbnail_url: e.target.value })}
-                  className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-emerald"
-                />
-                {courseFormData.thumbnail_url && (
-                  <div className="mt-2 w-32 h-20 rounded-lg overflow-hidden border border-slate-700 bg-black">
-                    <img src={courseFormData.thumbnail_url} alt="" className="w-full h-full object-cover" />
+                <div className="flex items-start gap-3">
+                  <div className="w-32 aspect-video rounded-xl overflow-hidden border border-slate-700 bg-slate-900 flex items-center justify-center shrink-0">
+                    {courseFormData.thumbnail_url ? (
+                      <img
+                        src={courseFormData.thumbnail_url}
+                        alt="Course Thumbnail"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <ImageIcon className="w-6 h-6 text-slate-600" />
+                    )}
                   </div>
-                )}
+
+                  <div className="flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="cursor-pointer px-3 py-1.5 rounded-xl bg-brand-orange/15 hover:bg-brand-orange/25 text-brand-orange border border-brand-orange/30 font-bold text-[11px] inline-flex items-center gap-1.5 transition-all">
+                        {isUploadingThumbnail ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {isUploadingThumbnail ? "กำลังอัปโหลด..." : "อัปโหลดรูปปกคอร์ส"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          className="hidden"
+                          disabled={isUploadingThumbnail}
+                          onChange={handleUploadCourseThumbnail}
+                        />
+                      </label>
+
+                      {courseFormData.thumbnail_url && (
+                        <button
+                          type="button"
+                          onClick={() => setCourseFormData({ ...courseFormData, thumbnail_url: "" })}
+                          className="px-2.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 font-bold text-[11px]"
+                        >
+                          ลบรูปปก
+                        </button>
+                      )}
+                    </div>
+
+                    <input
+                      type="url"
+                      placeholder="หรือวาง URL รูปภาพ เช่น https://..."
+                      value={courseFormData.thumbnail_url}
+                      onChange={(e) =>
+                        setCourseFormData({ ...courseFormData, thumbnail_url: e.target.value })
+                      }
+                      className="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-[11px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-brand-emerald"
+                    />
+                  </div>
+                </div>
               </div>
 
               {/* GitHub Repo & Live Demo */}
