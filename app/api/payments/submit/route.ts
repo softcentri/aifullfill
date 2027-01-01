@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
+import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
 
@@ -398,10 +399,39 @@ export async function POST(request: Request) {
       });
     }
 
+    // Auto-Approve เต็มรูปแบบเมื่อ SlipOK ยืนยันผ่านจากธนาคาร + มี SUPABASE_SERVICE_ROLE_KEY
+    let finalOrderStatus: "approved" | "pre_approved" | "pending_review" = isPreApproved
+      ? "pre_approved"
+      : "pending_review";
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+
+    if (slipokPassed && !slipokHardFailed && serviceRoleKey && supabaseUrl) {
+      try {
+        const supabaseAdmin = createSupabaseAdmin(supabaseUrl, serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        const { data: approveData, error: approveErr } = await supabaseAdmin.rpc(
+          "auto_approve_verified_order",
+          {
+            p_order_no: orderNo,
+            p_admin_note: `Auto-approved via SlipOK (ref: ${finalBankRef || "-"})`,
+          }
+        );
+        if (!approveErr && approveData?.success) {
+          finalOrderStatus = "approved";
+        } else if (approveErr) {
+          console.error("auto_approve_verified_order error:", approveErr);
+        }
+      } catch (autoErr) {
+        console.error("SlipOK auto-approve exception:", autoErr);
+      }
+    }
+
     return NextResponse.json({
       success: true,
       orderNo,
-      status: isPreApproved ? "pre_approved" : "pending_review",
+      status: finalOrderStatus,
       isPreApproved,
       verifyScore: score,
       verifyNotes,
