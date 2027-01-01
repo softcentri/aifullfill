@@ -141,98 +141,215 @@ export async function POST(request: Request) {
     const numericTransfer = parseFloat(String(transferAmount || 0));
 
     // =========================================================================
-    // 2. ระบบตรวจสลิปเบื้องต้นอัตโนมัติ (Preliminary Slip Verification Engine)
+    // 2. ระบบตรวจสลิปอัตโนมัติ (SlipOK Bank Verification + Preliminary Fallback)
     // =========================================================================
     let score = 0;
     const verifyNotes: { pass: boolean; label: string }[] = [];
     let verifyStatus: "verified_qr" | "pre_checked" | "warning" | "manual_review" = "manual_review";
-
-    // Check 1: ยอดเงินที่โอนตรงกับยอดสุทธิของแพ็กเกจ (40 คะแนน)
-    const amountDiff = Math.abs(numericTransfer - netAmount);
-    if (amountDiff === 0) {
-      score += 40;
-      verifyNotes.push({
-        pass: true,
-        label: `ยอดโอนตรงกับแพ็กเกจ (฿${numericTransfer.toLocaleString()})`,
-      });
-    } else if (numericTransfer === plan.price && discountAmount > 0) {
-      // กรณีโอนเต็มจำนวนโดยไม่หักส่วนลดคูปอง
-      score += 40;
-      verifyNotes.push({
-        pass: true,
-        label: `ยอดโอนตรงราคาปกติ (฿${numericTransfer.toLocaleString()})`,
-      });
-    } else {
-      verifyNotes.push({
-        pass: false,
-        label: `ยอดเงินที่ระบุ (฿${numericTransfer.toLocaleString()}) ไม่ตรงกับยอดแพ็กเกจ (฿${netAmount.toLocaleString()})`,
-      });
-    }
-
-    // Check 2: ตรวจ QR Payload บนสลิปธนาคาร หรือรหัสอ้างอิงสลิป (35 คะแนน)
     let finalBankRef = String(bankRefNo || "").trim();
     const cleanQr = String(slipQrPayload || "").trim();
+    let slipokChecked = false;
+    let slipokPassed = false;
+    let slipokHardFailed = false;
 
-    if (cleanQr.length >= 15) {
-      score += 35;
-      verifyStatus = "verified_qr";
-      if (!finalBankRef) {
-        finalBankRef = `QR-${cleanQr.slice(-12).toUpperCase()}`;
+    const slipokUrl = process.env.SLIPOK_API_URL?.trim();
+    const slipokKey = process.env.SLIPOK_API_KEY?.trim();
+
+    if (slipokUrl && slipokKey && (cleanQr.length >= 15 || /^https?:\/\//i.test(String(slipUrl)))) {
+      try {
+        const slipokBody: Record<string, any> = {
+          log: true,
+          amount: netAmount,
+        };
+        if (cleanQr.length >= 15) {
+          slipokBody.data = cleanQr;
+        } else {
+          slipokBody.url = String(slipUrl).trim();
+        }
+
+        const slipRes = await fetch(slipokUrl, {
+          method: "POST",
+          headers: {
+            "x-authorization": slipokKey,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(slipokBody),
+          cache: "no-store",
+        });
+
+        const slipJson: any = await slipRes.json().catch(() => null);
+        slipokChecked = true;
+
+        if (slipRes.ok && slipJson?.success && slipJson?.data?.success !== false) {
+          const d = slipJson.data || {};
+          slipokPassed = true;
+          score = 100;
+          verifyStatus = "verified_qr";
+
+          if (d.transRef) {
+            finalBankRef = String(d.transRef).trim();
+          }
+
+          verifyNotes.push({
+            pass: true,
+            label: `SlipOK ยืนยันจากธนาคารสำเร็จ (ref: ${finalBankRef || "-"})`,
+          });
+          verifyNotes.push({
+            pass: true,
+            label: `ยอดโอนจริงตรงกับแพ็กเกจ (฿${Number(d.amount ?? netAmount).toLocaleString()})`,
+          });
+          if (d.sender?.displayName || d.receiver?.displayName) {
+            verifyNotes.push({
+              pass: true,
+              label: `ผู้โอน: ${d.sender?.displayName || "-"} → ผู้รับ: ${d.receiver?.displayName || "-"}`,
+            });
+          }
+        } else {
+          const errCode = Number(slipJson?.code || 0);
+          const errMsg = slipJson?.message || "ไม่สามารถยืนยันสลิปผ่าน SlipOK ได้";
+
+          if (errCode === 1012) {
+            return NextResponse.json(
+              { error: `สลิปนี้ถูกใช้งานไปแล้ว (${errMsg})` },
+              { status: 400 }
+            );
+          }
+
+          if (errCode === 1013) {
+            slipokHardFailed = true;
+            verifyStatus = "warning";
+            score = 30;
+            verifyNotes.push({
+              pass: false,
+              label: `SlipOK: ยอดเงินบนสลิปไม่ตรงกับยอดแพ็กเกจ ฿${netAmount.toLocaleString()} (${errMsg})`,
+            });
+          } else if (errCode === 1014) {
+            slipokHardFailed = true;
+            verifyStatus = "warning";
+            score = 10;
+            verifyNotes.push({
+              pass: false,
+              label: `SlipOK: บัญชีผู้รับไม่ตรงกับบัญชีที่ผูกไว้ (${errMsg})`,
+            });
+          } else if (errCode === 1007 || errCode === 1008 || errCode === 1011) {
+            slipokHardFailed = true;
+            verifyStatus = "warning";
+            score = 20;
+            verifyNotes.push({
+              pass: false,
+              label: `SlipOK: ไม่พบ QR ชำระเงินหรือ QR หมดอายุ (${errMsg})`,
+            });
+          } else {
+            // 1009 / 1010 / quota / bank maintenance -> fallback to manual admin review
+            verifyStatus = "manual_review";
+            score = 40;
+            verifyNotes.push({
+              pass: false,
+              label: `SlipOK รอตรวจสอบเพิ่มเติม (Code ${errCode || "-"}): ${errMsg}`,
+            });
+          }
+        }
+      } catch (slipErr: any) {
+        console.error("SlipOK verify error:", slipErr);
+        verifyStatus = "manual_review";
+        verifyNotes.push({
+          pass: false,
+          label: "เชื่อมต่อ SlipOK ไม่สำเร็จชั่วคราว (ส่งต่อให้แอดมินตรวจสอบ)",
+        });
       }
-      verifyNotes.push({
-        pass: true,
-        label: "ตรวจพบข้อมูล QR Code มาตรฐานสลิปธนาคารไทย",
-      });
-    } else if (finalBankRef.length >= 6) {
-      score += 25;
-      verifyStatus = "pre_checked";
-      verifyNotes.push({
-        pass: true,
-        label: `ระบุเลขที่อ้างอิงสลิปครบถ้วน (${finalBankRef})`,
-      });
-    } else {
-      verifyNotes.push({
-        pass: false,
-        label: "ไม่พบ QR บนสลิปหรือเลขที่อ้างอิงสั้นเกินไป (รอแอดมินตรวจภาพสลิป)",
-      });
     }
 
-    // Check 3: ตรวจสอบความสมบูรณ์ของไฟล์ภาพสลิปและสัดส่วนภาพ (15 คะแนน)
-    const w = Number(imageWidth || 0);
-    const h = Number(imageHeight || 0);
-    if (w >= 250 && h >= 300) {
-      score += 15;
-      verifyNotes.push({
-        pass: true,
-        label: `ขนาดและสัดส่วนภาพสลิปสมบูรณ์ (${w}x${h} px)`,
-      });
-    } else {
-      score += 5;
-      verifyNotes.push({
-        pass: false,
-        label: "ความละเอียดภาพสลิปค่อนข้างต่ำ",
-      });
+    // Fallback: กรณียังไม่ได้ตั้งค่า SlipOK Env หรือไม่สามารถเชื่อมต่อได้ ให้ตรวจเบื้องต้นตาม Rule เดิม
+    if (!slipokChecked) {
+      // Check 1: ยอดเงินที่โอนตรงกับยอดสุทธิของแพ็กเกจ (40 คะแนน)
+      const amountDiff = Math.abs(numericTransfer - netAmount);
+      if (amountDiff === 0) {
+        score += 40;
+        verifyNotes.push({
+          pass: true,
+          label: `ยอดโอนตรงกับแพ็กเกจ (฿${numericTransfer.toLocaleString()})`,
+        });
+      } else if (numericTransfer === plan.price && discountAmount > 0) {
+        score += 40;
+        verifyNotes.push({
+          pass: true,
+          label: `ยอดโอนตรงราคาปกติ (฿${numericTransfer.toLocaleString()})`,
+        });
+      } else {
+        verifyNotes.push({
+          pass: false,
+          label: `ยอดเงินที่ระบุ (฿${numericTransfer.toLocaleString()}) ไม่ตรงกับยอดแพ็กเกจ (฿${netAmount.toLocaleString()})`,
+        });
+      }
+
+      // Check 2: ตรวจ QR Payload บนสลิปธนาคาร หรือรหัสอ้างอิงสลิป (35 คะแนน)
+      if (cleanQr.length >= 15) {
+        score += 35;
+        verifyStatus = "verified_qr";
+        if (!finalBankRef) {
+          finalBankRef = `QR-${cleanQr.slice(-12).toUpperCase()}`;
+        }
+        verifyNotes.push({
+          pass: true,
+          label: "ตรวจพบข้อมูล QR Code มาตรฐานสลิปธนาคารไทย",
+        });
+      } else if (finalBankRef.length >= 6) {
+        score += 25;
+        verifyStatus = "pre_checked";
+        verifyNotes.push({
+          pass: true,
+          label: `ระบุเลขที่อ้างอิงสลิปครบถ้วน (${finalBankRef})`,
+        });
+      } else {
+        verifyNotes.push({
+          pass: false,
+          label: "ไม่พบ QR บนสลิปหรือเลขที่อ้างอิงสั้นเกินไป (รอแอดมินตรวจภาพสลิป)",
+        });
+      }
+
+      // Check 3: ตรวจสอบความสมบูรณ์ของไฟล์ภาพสลิปและสัดส่วนภาพ (15 คะแนน)
+      const w = Number(imageWidth || 0);
+      const h = Number(imageHeight || 0);
+      if (w >= 250 && h >= 300) {
+        score += 15;
+        verifyNotes.push({
+          pass: true,
+          label: `ขนาดและสัดส่วนภาพสลิปสมบูรณ์ (${w}x${h} px)`,
+        });
+      } else {
+        score += 5;
+        verifyNotes.push({
+          pass: false,
+          label: "ความละเอียดภาพสลิปค่อนข้างต่ำ",
+        });
+      }
+
+      // Check 4: ข้อมูลเวลาโอนและชื่อผู้โอนครบถ้วน (10 คะแนน)
+      if (senderName && String(senderName).trim().length >= 2 && transferDate && transferTime) {
+        score += 10;
+        verifyNotes.push({
+          pass: true,
+          label: `ระบุชื่อผู้โอน (${String(senderName).trim()}) และวัน-เวลาโอนครบถ้วน`,
+        });
+      } else {
+        verifyNotes.push({
+          pass: false,
+          label: "ข้อมูลชื่อผู้โอนหรือเวลาโอนไม่ครบถ้วน",
+        });
+      }
     }
 
-    // Check 4: ข้อมูลเวลาโอนและชื่อผู้โอนครบถ้วน (10 คะแนน)
-    if (senderName && String(senderName).trim().length >= 2 && transferDate && transferTime) {
-      score += 10;
-      verifyNotes.push({
-        pass: true,
-        label: `ระบุชื่อผู้โอน (${String(senderName).trim()}) และวัน-เวลาโอนครบถ้วน`,
-      });
-    } else {
-      verifyNotes.push({
-        pass: false,
-        label: "ข้อมูลชื่อผู้โอนหรือเวลาโอนไม่ครบถ้วน",
-      });
-    }
-
-    // ตัดสินผล Pre-Approval: ต้องได้คะแนน >= 75 และยอดเงินต้องตรง
+    // ตัดสินผล Pre-Approval:
+    // - หาก SlipOK ตรวจผ่าน => pre_approved ทันที (ให้แอดมินกดยืนยันอีกที)
+    // - หาก SlipOK ตรวจไม่ผ่านหรือรอตรวจ => pending_review (ยังไม่เปิดสิทธิ์)
+    // - หากไม่ได้เปิดใช้ SlipOK => ใช้เกณฑ์คะแนนเดิม >= 75 และยอดเงินตรง
+    const amountDiff = Math.abs(numericTransfer - netAmount);
     const isAmountMatched = amountDiff === 0 || numericTransfer === plan.price;
-    const isPreApproved = score >= 75 && isAmountMatched;
+    const isPreApproved = slipokChecked
+      ? slipokPassed && !slipokHardFailed
+      : score >= 75 && isAmountMatched;
 
-    if (!isPreApproved && verifyStatus !== "verified_qr") {
+    if (!slipokChecked && !isPreApproved && verifyStatus !== "verified_qr") {
       verifyStatus = score >= 50 ? "pre_checked" : "warning";
     }
 
