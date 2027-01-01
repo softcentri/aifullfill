@@ -260,32 +260,30 @@ export default function AdminAppsPage() {
       showAlert("error", "กรุณาเลือกไฟล์รูปภาพเท่านั้น");
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      showAlert("error", "ขนาดไฟล์ภาพต้องไม่เกิน 5 MB");
+    if (file.size > 4 * 1024 * 1024) {
+      showAlert("error", "ขนาดไฟล์ภาพต้องไม่เกิน 4 MB");
       return;
     }
     setIsUploadingDetailImg(true);
     try {
-      const supabase = createClient();
-      const ext = file.name.split(".").pop()?.toLowerCase() || "png";
-      const safeSlug = (appForm.slug || "app")
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9-_]/g, "-");
-      const filePath = `details/${safeSlug}-${Date.now()}.${ext}`;
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("folder", "apps/details");
 
-      const { error: uploadErr } = await supabase.storage
-        .from("app-covers")
-        .upload(filePath, file, { upsert: true });
+      const res = await fetch("/api/admin/bunny/storage-upload", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "อัปโหลดภาพประกอบขึ้น Bunny Storage ไม่สำเร็จ");
+      }
 
-      if (uploadErr) throw uploadErr;
-
-      const { data: urlData } = supabase.storage.from("app-covers").getPublicUrl(filePath);
       setAppForm((prev) => ({
         ...prev,
-        detail_images: [...prev.detail_images, urlData.publicUrl],
+        detail_images: [...prev.detail_images, data.url],
       }));
-      showAlert("success", "อัปโหลดภาพประกอบรายละเอียดเรียบร้อยแล้ว");
+      showAlert("success", "อัปโหลดภาพประกอบขึ้น Bunny.net Storage เรียบร้อยแล้ว");
     } catch (err: any) {
       showAlert("error", err.message || "อัปโหลดภาพไม่สำเร็จ");
     } finally {
@@ -303,36 +301,28 @@ export default function AdminAppsPage() {
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      showAlert("error", "ขนาดไฟล์ภาพต้องไม่เกิน 5 MB");
+    if (file.size > 4 * 1024 * 1024) {
+      showAlert("error", "ขนาดไฟล์ภาพต้องไม่เกิน 4 MB");
       return;
     }
 
     setIsUploadingCover(true);
     try {
-      const supabase = createClient();
-      const ext = file.name.split(".").pop()?.toLowerCase() || "png";
-      const safeSlug = (appForm.slug || "app")
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9-_]/g, "-");
-      const filePath = `${safeSlug}-${Date.now()}.${ext}`;
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("folder", "apps/covers");
 
-      const { error: uploadErr } = await supabase.storage
-        .from("app-covers")
-        .upload(filePath, file, { upsert: true });
-
-      if (uploadErr) {
-        throw new Error(
-          uploadErr.message.includes("Bucket not found")
-            ? "ไม่พบ Bucket 'app-covers' กรุณารัน migration_app_price_and_cover.sql ใน Supabase ก่อน (หรือวาง URL รูปภาพแทน)"
-            : uploadErr.message
-        );
+      const res = await fetch("/api/admin/bunny/storage-upload", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "อัปโหลดภาพปกขึ้น Bunny Storage ไม่สำเร็จ");
       }
 
-      const { data: urlData } = supabase.storage.from("app-covers").getPublicUrl(filePath);
-      setAppForm((prev) => ({ ...prev, cover_url: urlData.publicUrl }));
-      showAlert("success", "อัปโหลดภาพปก App (1:1) เรียบร้อยแล้ว");
+      setAppForm((prev) => ({ ...prev, cover_url: data.url }));
+      showAlert("success", "อัปโหลดภาพปก App (1:1) ขึ้น Bunny.net Storage เรียบร้อยแล้ว");
     } catch (err: any) {
       console.error("Upload cover error:", err);
       showAlert("error", err.message || "อัปโหลดภาพปกไม่สำเร็จ");

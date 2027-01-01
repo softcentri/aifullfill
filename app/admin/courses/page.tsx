@@ -136,7 +136,7 @@ export default function AdminCoursesPage() {
   const [isSubmittingCourse, setIsSubmittingCourse] = useState(false);
   const [isUploadingThumbnail, setIsUploadingThumbnail] = useState(false);
 
-  // อัปโหลดรูปปกคอร์สขึ้น Supabase Storage (bucket: app-covers / folder: courses/)
+  // อัปโหลดรูปปกคอร์สขึ้น Bunny Storage
   const handleUploadCourseThumbnail = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -146,31 +146,28 @@ export default function AdminCoursesPage() {
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      showAlert("error", "ขนาดไฟล์ภาพต้องไม่เกิน 5 MB");
+    if (file.size > 4 * 1024 * 1024) {
+      showAlert("error", "ขนาดไฟล์ภาพต้องไม่เกิน 4 MB");
       return;
     }
 
     setIsUploadingThumbnail(true);
     try {
-      const supabase = createClient();
-      const ext = file.name.split(".").pop()?.toLowerCase() || "png";
-      const safeSlug = (courseFormData.slug || courseFormData.title || "course")
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9-_]/g, "-")
-        .slice(0, 40) || "course";
-      const filePath = `courses/${safeSlug}-${Date.now()}.${ext}`;
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("folder", "courses/thumbnails");
 
-      const { error: uploadErr } = await supabase.storage
-        .from("app-covers")
-        .upload(filePath, file, { upsert: true });
+      const res = await fetch("/api/admin/bunny/storage-upload", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "อัปโหลดรูปปกคอร์สขึ้น Bunny Storage ไม่สำเร็จ");
+      }
 
-      if (uploadErr) throw uploadErr;
-
-      const { data: urlData } = supabase.storage.from("app-covers").getPublicUrl(filePath);
-      setCourseFormData((prev) => ({ ...prev, thumbnail_url: urlData.publicUrl }));
-      showAlert("success", "อัปโหลดรูปปกคอร์สขึ้น Supabase Storage เรียบร้อยแล้ว");
+      setCourseFormData((prev) => ({ ...prev, thumbnail_url: data.url }));
+      showAlert("success", "อัปโหลดรูปปกคอร์สขึ้น Bunny.net Storage เรียบร้อยแล้ว");
     } catch (err: any) {
       console.error("Upload course thumbnail error:", err);
       showAlert("error", err.message || "อัปโหลดรูปปกคอร์สไม่สำเร็จ");
@@ -1168,7 +1165,7 @@ export default function AdminCoursesPage() {
               {/* Thumbnail Upload & URL with Live Preview */}
               <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
                 <label className="block text-xs font-semibold text-slate-200">
-                  รูปภาพปกคอร์ส (Thumbnail 16:9) — อัปโหลดขึ้น Supabase หรือวาง URL
+                  รูปภาพปกคอร์ส (Thumbnail 16:9) — อัปโหลดขึ้น Bunny.net Storage หรือวาง URL
                 </label>
                 <div className="flex items-start gap-3">
                   <div className="w-32 aspect-video rounded-xl overflow-hidden border border-slate-700 bg-slate-900 flex items-center justify-center shrink-0">
